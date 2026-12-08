@@ -1,0 +1,20 @@
+:root {
+  color-scheme: light;
+  --color-ink: #222220;
+  --color-ink-muted: #666662;
+  --color-ink-subtle: rgba(34, 34, 32, 0.5);
+  --color-room-wall: #f4f4f3;
+  --color-hairline: rgba(34, 34, 32, 0.1);
+  --color-hairline-strong: rgba(34, 34, 32, 0.22);
+
+  --surface-glass: rgba(255, 255, 255, 0.54);
+  --surface-glass-hover: rgba(255, 255, 255, 0.8);
+  --surface-pill: rgba(255, 255, 255, 0.65);
+
+  --page-gutter: clamp(1.25rem, 5vw, 4.5rem);
+  --content-max-width: 1180px;
+
+  --font-sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --ease-standard: cubic-bezier(0.2, 0.75, 0.2, 1);
+}

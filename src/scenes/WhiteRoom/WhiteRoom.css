@@ -1,0 +1,94 @@
+.white-room {
+  --horizon: 78%;
+
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--color-room-wall, #f4f4f3);
+}
+
+.back-wall {
+  position: absolute;
+  inset: 0 0 calc(100% - var(--horizon));
+  z-index: 0;
+
+  background:
+    radial-gradient(
+      ellipse at 50% 40%,
+      rgba(255, 255, 255, 0.52) 0%,
+      rgba(255, 255, 255, 0.14) 48%,
+      transparent 78%
+    ),
+    linear-gradient(180deg, #f0f0ef 0%, #f6f6f5 18%, #f2f2f1 100%);
+
+  box-shadow:
+    inset 0 -18px 28px -26px rgba(70, 70, 70, 0.36),
+    inset 0 0 90px rgba(90, 90, 90, 0.045);
+}
+
+.floor {
+  position: absolute;
+  z-index: 1;
+  top: var(--horizon);
+  right: 0;
+  bottom: 0;
+  left: 0;
+
+  background:
+    radial-gradient(
+      ellipse at 50% 0%,
+      rgba(75, 75, 75, 0.11) 0%,
+      rgba(100, 100, 100, 0.05) 24%,
+      transparent 62%
+    ),
+    linear-gradient(180deg, #e9e9e8 0%, #f0f0ef 20%, #f7f7f6 100%);
+
+  box-shadow: inset 0 14px 24px -22px rgba(35, 35, 35, 0.4);
+}
+
+.ambient-shadow {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  pointer-events: none;
+
+  background:
+    linear-gradient(
+      90deg,
+      rgba(70, 70, 70, 0.07) 0%,
+      transparent 17%,
+      transparent 83%,
+      rgba(70, 70, 70, 0.07) 100%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(65, 65, 65, 0.05) 0%,
+      transparent 13%,
+      transparent 69%,
+      rgba(65, 65, 65, 0.04) 100%
+    );
+
+  opacity: 0.72;
+}
+
+.background-sculpture {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.filter-definitions {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+@media (max-width: 700px) {
+  .white-room {
+    --horizon: 75%;
+  }
+}

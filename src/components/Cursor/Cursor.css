@@ -1,0 +1,28 @@
+
+.cursor-trail {
+  position: fixed;
+  inset: 0;
+  z-index: 9998;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.cursor-trail-particle {
+  position: absolute;
+  top: 0;
+  left: 0;
+
+  border-radius: 50%;
+  background: #000;
+
+  filter: blur(12px);
+  transform: translate3d(-100px, -100px, 0);
+
+  will-change: transform;
+}
+
+@media (pointer: coarse), (prefers-reduced-motion: reduce) {
+  .cursor-trail {
+    display: none;
+  }
+}

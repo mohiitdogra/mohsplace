@@ -1,0 +1,91 @@
+@import "./reset.css";
+@import "./variables.css";
+@import "./typography.css";
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--color-room-wall);
+  color: var(--color-ink);
+  line-height: 1.5;
+}
+
+.portfolio-shell {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+}
+
+.section-container {
+  width: 100%;
+  max-width: var(--content-max-width);
+  margin: 0 auto;
+}
+
+.portfolio-section {
+  position: relative;
+  padding: clamp(5rem, 9vw, 8.5rem) var(--page-gutter);
+  border-top: 1px solid var(--color-hairline);
+  scroll-margin-top: 2rem;
+}
+
+.section-index {
+  margin: 0 0 1.25rem;
+  color: var(--color-ink-muted);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.section-heading {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: clamp(2.8rem, 8.5vw, 6.5rem);
+  font-weight: 400;
+  letter-spacing: -0.05em;
+  line-height: 0.92;
+}
+
+.section-heading span {
+  color: rgba(34, 34, 32, 0.34);
+}
+
+/* Water distortion hover/focus behavior shared across interactive UI elements */
+.water-ui {
+  transition:
+    transform 450ms var(--ease-standard),
+    opacity 300ms ease,
+    border-color 300ms ease,
+    background-color 300ms ease,
+    box-shadow 400ms var(--ease-standard);
+  will-change: transform, filter;
+}
+
+.water-ui:hover,
+.water-ui:focus-visible {
+  filter: url("#water-distortion");
+}
+
+.water-ui:focus-visible {
+  outline: 1px solid rgba(34, 34, 32, 0.55);
+  outline-offset: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .water-ui:hover,
+  .water-ui:focus-visible {
+    filter: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

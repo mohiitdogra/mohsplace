@@ -1,0 +1,103 @@
+.contact-section {
+  position: relative;
+  min-height: 78svh;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding-bottom: clamp(2.5rem, 5vw, 4rem);
+}
+
+.contact-inner {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.contact-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  align-items: center;
+  gap: 2rem;
+  flex: 1;
+}
+
+.contact-content {
+  max-width: 36rem;
+}
+
+.contact-stage-space {
+  min-height: clamp(16rem, 36svh, 24rem);
+  pointer-events: none;
+}
+
+.contact-prompt {
+  max-width: 32rem;
+  margin: clamp(1.5rem, 3vw, 2.25rem) 0 0;
+  color: var(--color-ink-muted);
+  font-size: clamp(1rem, 1.6vw, 1.15rem);
+  line-height: 1.6;
+}
+
+.contact-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 1.5rem;
+  margin-top: 2rem;
+}
+
+.email-link {
+  display: inline-block;
+  width: fit-content;
+  color: var(--color-ink);
+  font-size: clamp(1.05rem, 2.4vw, 1.65rem);
+  letter-spacing: -0.02em;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.32em;
+}
+
+.copy-email-btn {
+  padding: 0.55rem 1.05rem;
+  border: 1px solid var(--color-hairline-strong);
+  border-radius: 999px;
+  background: var(--surface-glass);
+  color: var(--color-ink);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.copy-email-btn:hover,
+.copy-email-btn:focus-visible {
+  background: var(--color-ink);
+  border-color: var(--color-ink);
+  color: #f6f6f5;
+}
+
+.site-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  margin-top: clamp(3rem, 6vw, 5rem);
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--color-hairline);
+  color: var(--color-ink-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.18em;
+}
+
+@media (max-width: 860px) {
+  .contact-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .contact-stage-space {
+    min-height: 10rem;
+  }
+}
