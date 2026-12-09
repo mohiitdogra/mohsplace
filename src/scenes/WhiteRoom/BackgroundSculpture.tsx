@@ -86,7 +86,7 @@ function getPoseForState(
   contactStageRect?: DOMRect | null
 ): StagePose {
   const minDim = Math.min(width, height);
-  const isMobile = width < 860;
+  const isMobile = width < 720;
 
   const socialCx = socialStageRect
     ? socialStageRect.left + socialStageRect.width * 0.5
@@ -148,15 +148,15 @@ function getPoseForState(
         roll: lerpAngle(Math.sin(animTime * 0.38) * 0.05, 0, socialLogoFocus),
         opacity: lerp(0.84, 0.9, socialLogoFocus),
       },
-      // 4: Contact paper airplane
+      // 4: Contact paper airplane (pointing right so it flies in from the left)
       {
         cx: contactCx,
         cy: contactCy,
         scale: Math.min(minDim * 0.22, 115),
-        yaw: -0.68,
-        pitch: 0.24,
-        roll: -0.18,
-        opacity: 0.6,
+        yaw: 0.84,
+        pitch: 0.22,
+        roll: 0.14,
+        opacity: 0.64,
       },
     ];
     return mobilePoses[index];
@@ -207,15 +207,15 @@ function getPoseForState(
       roll: lerpAngle(Math.sin(animTime * 0.38) * 0.06, 0, socialLogoFocus),
       opacity: lerp(0.86, 0.92, socialLogoFocus),
     },
-    // 4: Contact paper airplane
+    // 4: Contact paper airplane (pointing right so it flies in from the left)
     {
       cx: contactCx,
       cy: contactCy,
       scale: minDim * 0.24,
-      yaw: -0.72,
-      pitch: 0.22,
-      roll: -0.2,
-      opacity: 0.74,
+      yaw: 0.88,
+      pitch: 0.2,
+      roll: 0.14,
+      opacity: 0.78,
     },
   ];
   return desktopPoses[index];
@@ -267,13 +267,15 @@ function computeScrollStageTarget(): number {
   const pMe = clamp01((enterStart - meTop) / span);
   const pSocial = clamp01((enterStart - socialTop) / span);
 
-  const contactTriggerStart = vh * 0.86;
-  const remainingToBottom = Math.max(1, maxScroll - scrollY);
+  const contactStartTop = vh * 0.9;
+  const contactEndTop = Math.max(vh * 0.14, vh - contactEl.offsetHeight);
   const pContactFromRect = clamp01(
-    (contactTriggerStart - contactTop) / (vh * 0.55)
+    (contactStartTop - contactTop) / Math.max(1, contactStartTop - contactEndTop)
   );
-  const pContactFromBottom = clamp01(1 - remainingToBottom / (vh * 0.35));
-  const pContact = Math.max(pContactFromRect, pContactFromBottom);
+  const pContact = Math.max(
+    pContactFromRect,
+    scrollY >= maxScroll - 6 ? 1 : 0
+  );
 
   return pWork + pMe + pSocial + pContact;
 }
@@ -441,33 +443,34 @@ export default function BackgroundSculpture() {
         githubWeight = targetGithub;
         instagramWeight = targetInstagram;
       } else {
-        const stageFollow = 1 - Math.exp(-dt * 6.2);
+        // Slower, unhurried scroll damping so particle morphs and flight feel natural
+        const stageFollow = 1 - Math.exp(-dt * 2.8);
         smoothStage += (targetStage - smoothStage) * stageFollow;
 
         const targetCompress = currentWorkView === "grid" ? 1 : 0;
         gridCompress +=
-          (targetCompress - gridCompress) * (1 - Math.exp(-dt * 5.2));
-        expandBurst *= Math.exp(-dt * 3.8);
+          (targetCompress - gridCompress) * (1 - Math.exp(-dt * 4.2));
+        expandBurst *= Math.exp(-dt * 3.0);
 
-        const logoFollow = 1 - Math.exp(-dt * 7.5);
+        const logoFollow = 1 - Math.exp(-dt * 5.2);
         githubWeight += (targetGithub - githubWeight) * logoFollow;
         instagramWeight += (targetInstagram - instagramWeight) * logoFollow;
 
-        const cursorFollow = 1 - Math.exp(-dt * 14);
+        const cursorFollow = 1 - Math.exp(-dt * 9.5);
         smoothCursorX += (pointerScreenX - smoothCursorX) * cursorFollow;
         smoothCursorY += (pointerScreenY - smoothCursorY) * cursorFollow;
 
-        const normFollow = 1 - Math.exp(-dt * 4.5);
+        const normFollow = 1 - Math.exp(-dt * 3.5);
         smoothNormX += (pointerNormX - smoothNormX) * normFollow;
         smoothNormY += (pointerNormY - smoothNormY) * normFollow;
 
         const targetStrength = pointerActive ? 1 : 0;
         pointerStrength +=
-          (targetStrength - pointerStrength) * (1 - Math.exp(-dt * 6));
+          (targetStrength - pointerStrength) * (1 - Math.exp(-dt * 4.8));
 
         const targetSpeed = isWorkHovering ? 0 : 1;
-        workTimeSpeed += (targetSpeed - workTimeSpeed) * (1 - Math.exp(-dt * 7));
-        workTime += dt * workTimeSpeed;
+        workTimeSpeed += (targetSpeed - workTimeSpeed) * (1 - Math.exp(-dt * 5.5));
+        workTime += dt * workTimeSpeed * 0.65;
       }
 
       const clampedStage = Math.max(0, Math.min(4, smoothStage));
@@ -476,7 +479,7 @@ export default function BackgroundSculpture() {
       const frac = clampedStage - indexA;
       const morphT = smoothstep(frac);
 
-      const animTime = isReduced ? 0 : elapsed;
+      const animTime = isReduced ? 0 : elapsed * 0.55;
 
       if (indexA === 0 || indexB === 0) {
         updateBlobGeometry(heroBlobGeom, blobConfig, animTime, 1);
@@ -566,7 +569,38 @@ export default function BackgroundSculpture() {
         socialRect,
         contactRect
       );
-      const pose = interpolatePose(poseA, poseB, frac);
+      let pose = interpolatePose(poseA, poseB, frac);
+      let effectiveMorphT = morphT;
+
+      // Social -> Contact: particles sweep off left between Social and Contact (0..0.52),
+      // then paper plane flies in from the left when halfway into Contact (0.52..1.0)
+      const isSocialToContact = indexA === 3 && indexB === 4;
+      const exitEnd = 0.52;
+      let socialExitT = 0;
+      let planeEnterT = 0;
+
+      if (isSocialToContact) {
+        if (frac <= exitEnd) {
+          socialExitT = smoothstep(frac / exitEnd);
+          pose = {
+            ...poseA,
+            cx: lerp(poseA.cx, -width * 0.38, socialExitT),
+            cy: poseA.cy - socialExitT * height * 0.04,
+            yaw: lerpAngle(poseA.yaw, 0.25, socialExitT),
+          };
+          effectiveMorphT = socialExitT * 0.2;
+        } else {
+          planeEnterT = smoothstep((frac - exitEnd) / (1 - exitEnd));
+          const arcLift = Math.sin(planeEnterT * Math.PI) * (height * 0.09);
+          pose = {
+            ...poseB,
+            cx: lerp(-width * 0.36, poseB.cx, planeEnterT),
+            cy: lerp(poseA.cy + height * 0.05, poseB.cy, planeEnterT) - arcLift,
+            pitch: poseB.pitch - Math.cos(planeEnterT * Math.PI) * 0.12,
+          };
+          effectiveMorphT = 1;
+        }
+      }
 
       const workPresence = clamp01(1 - Math.abs(clampedStage - 1) * 1.45);
       const effectiveCompress = smoothstep(gridCompress) * smoothstep(workPresence);
@@ -603,7 +637,7 @@ export default function BackgroundSculpture() {
         smoothPitch = targetPitch;
         smoothRoll = targetRoll;
       } else {
-        const angleFollow = 1 - Math.exp(-dt * 5.8);
+        const angleFollow = 1 - Math.exp(-dt * 3.8);
         smoothYaw += shortestAngleDelta(targetYaw, smoothYaw) * angleFollow;
         smoothPitch += shortestAngleDelta(targetPitch, smoothPitch) * angleFollow;
         smoothRoll += shortestAngleDelta(targetRoll, smoothRoll) * angleFollow;
@@ -620,15 +654,22 @@ export default function BackgroundSculpture() {
       const shapeB = shapes[indexB];
 
       const cameraDistance = 3.6;
-      const repelRadius = width < 860 ? 110 : 155;
+      const repelRadius = width < 720 ? 110 : 155;
       const repelRadiusSq = repelRadius * repelRadius;
-      const maxPush = width < 860 ? 30 : 48;
+      const maxPush = width < 720 ? 30 : 48;
       const springFollow = isReduced ? 1 : 1 - Math.exp(-dt * 11);
 
+      const isMeToSocial = indexA === 2 && indexB === 3;
+      const meToSocialCurve =
+        !isReduced && isMeToSocial
+          ? Math.pow(Math.sin(frac * Math.PI), 0.9)
+          : 0;
+      const wingMaxX = width * (width < 720 ? 0.52 : 0.48);
+
       for (let i = 0; i < VERTEX_COUNT; i++) {
-        let lx = lerp(shapeA.x[i], shapeB.x[i], morphT);
-        let ly = lerp(shapeA.y[i], shapeB.y[i], morphT);
-        let lz = lerp(shapeA.z[i], shapeB.z[i], morphT);
+        let lx = lerp(shapeA.x[i], shapeB.x[i], effectiveMorphT);
+        let ly = lerp(shapeA.y[i], shapeB.y[i], effectiveMorphT);
+        let lz = lerp(shapeA.z[i], shapeB.z[i], effectiveMorphT);
 
         // Subtle organic floating shimmer on the moh hand particles so it feels alive
         if (!isReduced && socialPresence > 0.05 && socialLogoFocus < 0.95) {
@@ -657,8 +698,32 @@ export default function BackgroundSculpture() {
         const rz = z2;
 
         const perspective = cameraDistance / Math.max(0.85, cameraDistance - rz);
-        const baseSx = pose.cx + rx * pose.scale * perspective;
-        const baseSy = pose.cy + ry * pose.scale * perspective;
+        let baseSx = pose.cx + rx * pose.scale * perspective;
+        let baseSy = pose.cy + ry * pose.scale * perspective;
+
+        // Wind-streak lag as hand particles sweep completely off the left side
+        if (!isReduced && socialExitT > 0.002) {
+          const hash = Math.sin(i * 12.9898) * 43758.5453;
+          const rand = hash - Math.floor(hash);
+          baseSx -= rand * (width * 0.22) * socialExitT;
+          baseSy += Math.sin(i * 0.48 + animTime * 2.1) * 20 * socialExitT;
+        }
+
+        // Me -> Social: tube scatters outward to left & right screen ends, then sweeps inward from both ends into the hand
+        if (meToSocialCurve > 0.002) {
+          const targetX = shapeB.x[i];
+          const side =
+            Math.abs(targetX) > 0.03 ? (targetX >= 0 ? 1 : -1) : i % 2 === 0 ? 1 : -1;
+          const hash = Math.sin(i * 12.9898) * 43758.5453;
+          const rand = hash - Math.floor(hash);
+          const spread = 0.52 + rand * 0.64;
+
+          baseSx += side * wingMaxX * spread * meToSocialCurve;
+          baseSy +=
+            Math.sin(i * 0.43 + animTime * 1.6) *
+            (height * 0.11) *
+            meToSocialCurve;
+        }
 
         let targetOffX = 0;
         let targetOffY = 0;
@@ -689,19 +754,29 @@ export default function BackgroundSculpture() {
         projX[i] = baseSx + repelX[i];
         projY[i] = baseSy + repelY[i];
         projDepth[i] = clamp01((rz + 1.15) / 2.3);
-        projWeight[i] = lerp(shapeA.weight[i], shapeB.weight[i], morphT);
+        projWeight[i] = lerp(shapeA.weight[i], shapeB.weight[i], effectiveMorphT);
         projBoost[i] = localBoost;
       }
 
-      ctx.clearRect(0, 0, width, height);
+      // Clear full device-pixel backing buffer so fractional DPI scaling leaves zero bottom edge artifacts
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      const useU = morphT < 0.5 ? shapeA.connectU : shapeB.connectU;
-      const useV = morphT < 0.5 ? shapeA.connectV : shapeB.connectV;
+      const useU = effectiveMorphT < 0.5 ? shapeA.connectU : shapeB.connectU;
+      const useV = effectiveMorphT < 0.5 ? shapeA.connectV : shapeB.connectV;
 
-      // Show subtle fold lines on Me loop and Contact paper airplane; pure dots on Blob & Social logos
+      // Show subtle fold lines on Me loop and Contact paper airplane; dissolve cleanly during scatter/exit
+      const planeLineReveal = isSocialToContact
+        ? frac <= exitEnd
+          ? 0
+          : smoothstep((frac - exitEnd) / 0.25)
+        : 1;
       const isMeOrContact =
         smoothstep(clamp01((clampedStage - 1.35) / 0.55)) *
-          (1 - smoothstep(clamp01(1 - Math.abs(clampedStage - 3) * 1.25)));
+        (1 - smoothstep(clamp01(1 - Math.abs(clampedStage - 3) * 1.25))) *
+        Math.max(0, 1 - meToSocialCurve * 2.5) *
+        planeLineReveal;
 
       if (isMeOrContact > 0.01) {
         ctx.lineWidth = 0.6;
@@ -784,6 +859,59 @@ export default function BackgroundSculpture() {
             ctx.arc(x, y, radius, 0, Math.PI * 2);
           }
           ctx.fillStyle = `rgba(${band.rgb}, ${extraAlpha.toFixed(3)})`;
+          ctx.fill();
+        }
+      }
+
+      // Stream of little particles trailing behind the paper plane as it flies in from the left and hovers in Contact
+      const planeStreamStrength =
+        clampedStage >= 3 + exitEnd
+          ? smoothstep((clampedStage - (3 + exitEnd)) / 0.16)
+          : 0;
+
+      if (!isReduced && planeStreamStrength > 0.01) {
+        const tailRow = (GRID_V - 1) * GRID_U;
+        const tailCenterIdx = tailRow + Math.floor(GRID_U * 0.5);
+        const tailLeftIdx = tailRow;
+        const tailRightIdx = tailRow + GRID_U - 1;
+
+        const anchors = [
+          { x: projX[tailCenterIdx], y: projY[tailCenterIdx] },
+          { x: projX[tailLeftIdx], y: projY[tailLeftIdx] },
+          { x: projX[tailRightIdx], y: projY[tailRightIdx] },
+        ];
+
+        const flightBoost =
+          planeEnterT > 0 && planeEnterT < 1
+            ? Math.sin(planeEnterT * Math.PI)
+            : 0;
+        const baseLen = width < 720 ? 130 : 210;
+        const streamLen = baseLen + flightBoost * (width < 720 ? 150 : 260);
+        const streamCount = 110;
+
+        for (let k = 0; k < streamCount; k++) {
+          const anchor = anchors[k % 3];
+          const phase = ((k / streamCount + animTime * 0.36) % 1 + 1) % 1;
+          const dist = phase * streamLen;
+          const wobble =
+            Math.sin(phase * 8.5 + k * 1.37 - animTime * 2.4) *
+            (3 + phase * 16);
+
+          const px = anchor.x - dist;
+          const py = anchor.y + dist * 0.14 + wobble;
+          const radius = (1.85 - phase * 1.3) * (0.9 + (k % 3 === 0 ? 0.25 : 0));
+          const alpha =
+            pose.opacity *
+            planeStreamStrength *
+            Math.pow(1 - phase, 1.2) *
+            0.92;
+
+          if (alpha < 0.01 || radius <= 0.15) continue;
+
+          const rgb = phase < 0.45 ? "54, 134, 242" : "136, 86, 228";
+          ctx.fillStyle = `rgba(${rgb}, ${alpha.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(px, py, radius, 0, Math.PI * 2);
           ctx.fill();
         }
       }

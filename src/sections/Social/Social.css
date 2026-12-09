@@ -1,6 +1,6 @@
 .social-section {
   position: relative;
-  min-height: 74svh;
+  min-height: 90svh;
   display: flex;
   align-items: center;
 }
@@ -178,13 +178,13 @@
   pointer-events: none;
 }
 
-@media (max-width: 860px) {
+@media (max-width: 720px) {
   .social-layout {
     grid-template-columns: minmax(0, 1fr);
   }
 
   .social-stage-space {
-    min-height: 12rem;
+    min-height: 14rem;
   }
 }
 

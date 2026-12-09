@@ -1,6 +1,6 @@
 .contact-section {
   position: relative;
-  min-height: 78svh;
+  min-height: 88svh;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -81,12 +81,12 @@
   letter-spacing: 0.18em;
 }
 
-@media (max-width: 860px) {
+@media (max-width: 720px) {
   .contact-layout {
     grid-template-columns: minmax(0, 1fr);
   }
 
   .contact-stage-space {
-    min-height: 10rem;
+    min-height: 12rem;
   }
 }

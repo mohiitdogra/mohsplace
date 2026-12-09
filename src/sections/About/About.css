@@ -89,7 +89,7 @@
   background: #ffffff;
 }
 
-@media (max-width: 860px) {
+@media (max-width: 720px) {
   .about-layout {
     grid-template-columns: minmax(0, 1fr);
   }
