@@ -20,7 +20,7 @@ export default function Contact() {
       <div className="section-container contact-inner">
         <div className="contact-layout">
           <div className="contact-content">
-            <p className="section-index">03 / START A CONVERSATION</p>
+            <p className="section-index">04 / START A CONVERSATION</p>
             <h2 className="section-heading">
               CONTACT<span>.</span>
             </h2>
@@ -39,10 +39,10 @@ export default function Contact() {
 
               <button
                 type="button"
-                className="copy-email-btn water-ui"
+                className="copy-email-btn liquid-glass water-ui"
                 onClick={handleCopyEmail}
               >
-                {copied ? "Copied" : "Copy Email"}
+                <span>{copied ? "Copied" : "Copy Email"}</span>
               </button>
             </div>
           </div>

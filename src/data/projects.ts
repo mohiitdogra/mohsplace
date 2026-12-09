@@ -12,7 +12,7 @@ export const projects: PortfolioProject[] = [
     year: "Live",
     href: "http://lokalreads.runasp.net",
     domain: "lokalreads.runasp.net",
-    image: "/previews/lokal-reads.png",
+    image: "./previews/lokal-reads.png",
     description:
       "An online bookstore platform for discovering stories across genres, featuring book search, featured collections, cart management, and order tracking.",
     tags: ["ASP.NET", "E-Commerce", "Bootstrap", "Full-Stack"],
@@ -29,7 +29,7 @@ export const projects: PortfolioProject[] = [
     year: "Live",
     href: "https://thearcadehub.vercel.app",
     domain: "thearcadehub.vercel.app",
-    image: "/previews/arcade-hub.png",
+    image: "./previews/arcade-hub.png",
     description:
       "A browser-based gaming playground combining retro arcade titles and brain games with leaderboards, player accounts, and customizable audio themes.",
     tags: ["Web Games", "Interactive UI", "Leaderboards", "Vercel"],

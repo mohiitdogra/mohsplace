@@ -59,23 +59,12 @@
 }
 
 .copy-email-btn {
-  padding: 0.55rem 1.05rem;
-  border: 1px solid var(--color-hairline-strong);
-  border-radius: 999px;
-  background: var(--surface-glass);
-  color: var(--color-ink);
+  padding: 0.62rem 1.2rem;
   font-family: var(--font-mono);
   font-size: 0.7rem;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   cursor: pointer;
-}
-
-.copy-email-btn:hover,
-.copy-email-btn:focus-visible {
-  background: var(--color-ink);
-  border-color: var(--color-ink);
-  color: #f6f6f5;
 }
 
 .site-footer {

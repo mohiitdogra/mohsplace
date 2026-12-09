@@ -46,14 +46,14 @@ function ProjectThumbnail({
         {showClose && onClose && (
           <button
             type="button"
-            className="squeeze-close"
+            className="squeeze-close liquid-glass"
             onClick={(event) => {
               event.stopPropagation();
               onClose();
             }}
             aria-label={`Close ${project.title} preview`}
           >
-            ×
+            <span>×</span>
           </button>
         )}
       </div>
@@ -112,7 +112,7 @@ function SqueezeCard({
           </div>
 
           <a
-            className="squeeze-visit water-ui"
+            className="squeeze-visit liquid-glass liquid-glass--dark water-ui"
             href={project.href}
             target="_blank"
             rel="noopener noreferrer"
@@ -186,7 +186,7 @@ function GridProjectCard({ project, index }: GridCardProps) {
         <div className="work-grid-footer">
           <span className="work-grid-url">{displayDomain}</span>
           <a
-            className="squeeze-visit water-ui"
+            className="squeeze-visit liquid-glass liquid-glass--dark water-ui"
             href={project.href}
             target="_blank"
             rel="noopener noreferrer"
@@ -214,7 +214,7 @@ export default function Work() {
 
   useEffect(() => {
     const section = sectionRef.current;
-    if (!section) return;
+    if (!section || typeof IntersectionObserver === "undefined") return;
 
     const observer = new IntersectionObserver(
       ([entry]) => {
@@ -400,7 +400,7 @@ export default function Work() {
 
           <div className="work-meta">
             <div
-              className={`work-view-toggle water-ui ${viewMode === "grid" ? "is-grid" : ""}`}
+              className={`work-view-toggle liquid-glass water-ui ${viewMode === "grid" ? "is-grid" : ""}`}
               role="group"
               aria-label="Work display mode"
             >

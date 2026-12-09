@@ -7,7 +7,11 @@ export default function Navigation() {
     <header className="site-header">
       <div className="site-header-inner">
         <a className="brand-mark water-ui" href="#top" aria-label="Mohsplace home">
-          MOHSPLACE
+          <img
+            className="brand-logo"
+            src="./images/mohlogo.png"
+            alt="mohsplace logo"
+          />
         </a>
 
         <nav className="central-nav" aria-label="Main navigation">

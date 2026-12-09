@@ -91,34 +91,36 @@ export function useWaterDistortion({
     };
 
     const handlePointerOver = (event: PointerEvent) => {
-      const target = event.target as Element | null;
-      const match = target?.closest(WATER_SELECTOR);
-      const related = event.relatedTarget as Element | null;
+      if (!(event.target instanceof Element)) return;
+      const match = event.target.closest(WATER_SELECTOR);
+      const related =
+        event.relatedTarget instanceof Element ? event.relatedTarget : null;
       if (match && !match.contains(related)) {
         activate(match);
       }
     };
 
     const handlePointerOut = (event: PointerEvent) => {
-      const target = event.target as Element | null;
-      const match = target?.closest(WATER_SELECTOR);
-      const related = event.relatedTarget as Element | null;
+      if (!(event.target instanceof Element)) return;
+      const match = event.target.closest(WATER_SELECTOR);
+      const related =
+        event.relatedTarget instanceof Element ? event.relatedTarget : null;
       if (match && !match.contains(related)) {
         deactivate(match);
       }
     };
 
     const handleFocusIn = (event: FocusEvent) => {
-      const target = event.target as Element | null;
-      const match = target?.closest(WATER_SELECTOR);
+      if (!(event.target instanceof Element)) return;
+      const match = event.target.closest(WATER_SELECTOR);
       if (match) {
         activate(match);
       }
     };
 
     const handleFocusOut = (event: FocusEvent) => {
-      const target = event.target as Element | null;
-      const match = target?.closest(WATER_SELECTOR);
+      if (!(event.target instanceof Element)) return;
+      const match = event.target.closest(WATER_SELECTOR);
       if (match) {
         deactivate(match);
       }

@@ -1,3 +1,12 @@
+export type SocialId = "github" | "instagram";
+
+export type SocialLink = {
+  id: SocialId;
+  platform: string;
+  username: string;
+  href: string;
+};
+
 export const portfolioProfile = {
   name: "Mohit Dogra",
   brand: "mohsplace",
@@ -9,3 +18,18 @@ export const portfolioProfile = {
   availability: "Open to collaborations & new projects",
   email: "mohiitdogra@gmail.com",
 } as const;
+
+export const socialLinks: SocialLink[] = [
+  {
+    id: "github",
+    platform: "GitHub",
+    username: "mohiitdogra",
+    href: "https://github.com/mohiitdogra",
+  },
+  {
+    id: "instagram",
+    platform: "Instagram",
+    username: "mohittdogra",
+    href: "https://instagram.com/mohittdogra",
+  },
+];

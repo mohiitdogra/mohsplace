@@ -1,0 +1,195 @@
+.social-section {
+  position: relative;
+  min-height: 74svh;
+  display: flex;
+  align-items: center;
+}
+
+.social-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  align-items: center;
+  gap: clamp(2rem, 5vw, 4rem);
+}
+
+.social-content {
+  max-width: 34rem;
+}
+
+.social-subtitle {
+  max-width: 30rem;
+  margin: clamp(1.35rem, 2.8vw, 2rem) 0 0;
+  color: var(--color-ink-muted);
+  font-size: clamp(0.98rem, 1.55vw, 1.12rem);
+  line-height: 1.6;
+}
+
+.social-tubes {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.95rem;
+  margin-top: clamp(1.75rem, 3.2vw, 2.4rem);
+}
+
+/* Apple Liquid Glass cylindrical tube */
+.liquid-glass-tube {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.95rem;
+  width: min(100%, 308px);
+  padding: 0.62rem 1.25rem 0.62rem 0.68rem;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  border-radius: 999px;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.78) 0%,
+    rgba(255, 255, 255, 0.36) 52%,
+    rgba(232, 240, 255, 0.56) 100%
+  );
+  backdrop-filter: blur(22px) saturate(185%);
+  -webkit-backdrop-filter: blur(22px) saturate(185%);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.96),
+    inset 0 -1.5px 2px rgba(185, 204, 240, 0.36),
+    0 14px 32px -14px rgba(32, 54, 112, 0.18),
+    0 2px 6px rgba(0, 0, 0, 0.04);
+  color: var(--color-ink);
+  text-decoration: none;
+  transition:
+    transform 380ms var(--ease-standard),
+    box-shadow 380ms var(--ease-standard),
+    border-color 280ms ease,
+    background-color 280ms ease;
+}
+
+/* Specular liquid-glass arc highlight across the top cylinder curve */
+.liquid-glass-tube::before {
+  position: absolute;
+  top: 1px;
+  right: 14px;
+  left: 14px;
+  height: 46%;
+  border-radius: 999px;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(255, 255, 255, 0.04) 100%
+  );
+  content: "";
+  pointer-events: none;
+  transition: opacity 300ms ease;
+}
+
+.liquid-glass-tube:hover,
+.liquid-glass-tube:focus-visible {
+  transform: translateY(-3px) scale(1.018);
+  border-color: rgba(255, 255, 255, 0.98);
+  box-shadow:
+    inset 0 1.5px 1.5px rgba(255, 255, 255, 1),
+    inset 0 -2px 4px rgba(124, 162, 242, 0.32),
+    0 20px 42px -14px rgba(42, 92, 200, 0.24),
+    0 4px 10px rgba(0, 0, 0, 0.05);
+}
+
+.tube-icon-well {
+  position: relative;
+  z-index: 1;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 50%;
+  background: linear-gradient(
+    150deg,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(236, 242, 252, 0.65) 100%
+  );
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 1),
+    0 4px 12px -4px rgba(34, 34, 32, 0.14);
+  color: var(--color-ink);
+  transition:
+    transform 360ms var(--ease-standard),
+    color 260ms ease;
+}
+
+.liquid-glass-tube:hover .tube-icon-well {
+  transform: scale(1.06);
+  color: #2f7ae5;
+}
+
+.social-svg {
+  width: 17px;
+  height: 17px;
+  display: block;
+}
+
+.tube-text {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.tube-platform {
+  color: var(--color-ink-muted);
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.tube-username {
+  overflow: hidden;
+  color: var(--color-ink);
+  font-size: 0.96rem;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tube-arrow {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  color: var(--color-ink-muted);
+  font-size: 0.95rem;
+  transition:
+    transform 320ms var(--ease-standard),
+    color 260ms ease;
+}
+
+.liquid-glass-tube:hover .tube-arrow,
+.liquid-glass-tube:focus-visible .tube-arrow {
+  transform: translate(2px, -2px);
+  color: var(--color-ink);
+}
+
+.social-stage-space {
+  min-height: clamp(16rem, 36svh, 24rem);
+  pointer-events: none;
+}
+
+@media (max-width: 860px) {
+  .social-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .social-stage-space {
+    min-height: 12rem;
+  }
+}
+
+@media (max-width: 520px) {
+  .liquid-glass-tube {
+    width: 100%;
+  }
+}

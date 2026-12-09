@@ -1,6 +1,7 @@
-export const GRID_V = 44; // latitude / lengthwise rings
-export const GRID_U = 68; // longitude / cross-section points
+export const GRID_V = 48; // latitude / lengthwise rings
+export const GRID_U = 72; // longitude / cross-section points
 export const VERTEX_COUNT = GRID_V * GRID_U;
+export const SOCIAL_STEP = 3; // use every 3rd vertex in Social so logos stay airy and uncramped
 
 export type BlobHarmonic = {
   fx: number;
@@ -313,4 +314,334 @@ export function getProjectAnchorIndices(
   }
 
   return indices;
+}
+
+const GITHUB_INVERT_PATH =
+  "M48.854 0C21.839 0 0 22 0 49.217c0 21.756 13.993 40.172 33.405 46.69 2.427.49 3.316-1.059 3.316-2.362 0-1.141-.08-5.052-.08-9.127-13.59 2.934-16.42-5.867-16.42-5.867-2.184-5.704-5.42-7.17-5.42-7.17-4.448-3.015.324-3.015.324-3.015 4.934.326 7.523 5.052 7.523 5.052 4.367 7.496 11.404 5.378 14.235 4.074.404-3.178 1.699-5.378 3.074-6.6-10.839-1.141-22.243-5.378-22.243-24.283 0-5.378 1.94-9.778 5.014-13.2-.485-1.222-2.184-6.275.486-13.038 0 0 4.125-1.304 13.426 5.052a46.97 46.97 0 0 1 12.214-1.63c4.125 0 8.33.571 12.213 1.63 9.302-6.356 13.427-5.052 13.427-5.052 2.67 6.763.97 11.816.485 13.038 3.155 3.422 5.015 7.822 5.015 13.2 0 18.905-11.404 23.06-22.324 24.283 1.78 1.548 3.316 4.481 3.316 9.126 0 6.6-.08 11.897-.08 13.526 0 1.304.89 2.853 3.316 2.364 19.412-6.52 33.405-24.935 33.405-46.691C97.707 22 75.788 0 48.854 0z";
+
+function populateGeometryFromCanvas(
+  target: ShapeGeometry,
+  size: number,
+  drawMask: (ctx: CanvasRenderingContext2D) => void,
+  depthFn: (nx: number, ny: number, isEdge: boolean) => number,
+  isPixelFilled?: (r: number, g: number, b: number, a: number) => boolean,
+  stride = 1
+): void {
+  if (typeof document === "undefined") return;
+
+  const offscreen = document.createElement("canvas");
+  offscreen.width = size;
+  offscreen.height = size;
+  const ctx = offscreen.getContext("2d");
+  if (!ctx) return;
+
+  drawMask(ctx);
+  const { data } = ctx.getImageData(0, 0, size, size);
+
+  const edgePoints: Array<{ x: number; y: number; angle: number }> = [];
+  const fillPoints: Array<{ x: number; y: number; angle: number }> = [];
+
+  const isFilled = (px: number, py: number) => {
+    if (px < 0 || py < 0 || px >= size || py >= size) return false;
+    const off = (py * size + px) * 4;
+    if (isPixelFilled) {
+      return isPixelFilled(
+        data[off],
+        data[off + 1],
+        data[off + 2],
+        data[off + 3]
+      );
+    }
+    return data[off + 3] > 110;
+  };
+
+  for (let py = 1; py < size - 1; py++) {
+    for (let px = 1; px < size - 1; px++) {
+      if (!isFilled(px, py)) continue;
+
+      const nx = (px / (size - 1)) * 2 - 1;
+      const ny = (py / (size - 1)) * 2 - 1;
+      const angle = Math.atan2(ny, nx);
+
+      const onBoundary =
+        !isFilled(px - 1, py) ||
+        !isFilled(px + 1, py) ||
+        !isFilled(px, py - 1) ||
+        !isFilled(px, py + 1);
+
+      if (onBoundary) {
+        edgePoints.push({ x: nx, y: ny, angle });
+      } else if (px % 3 === 0 && py % 3 === 0) {
+        fillPoints.push({ x: nx, y: ny, angle });
+      }
+    }
+  }
+
+  const slotCount = Math.ceil(VERTEX_COUNT / stride);
+  const combined: Array<{ x: number; y: number; edge: boolean; angle: number }> = [];
+
+  const edgeTarget = Math.min(edgePoints.length, Math.floor(slotCount * 0.58));
+  for (let i = 0; i < edgeTarget; i++) {
+    const p = edgePoints[Math.floor((i / edgeTarget) * edgePoints.length)];
+    combined.push({ x: p.x, y: p.y, edge: true, angle: p.angle });
+  }
+
+  const remaining = slotCount - combined.length;
+  if (fillPoints.length > 0) {
+    for (let i = 0; i < remaining; i++) {
+      const p = fillPoints[Math.floor((i / remaining) * fillPoints.length)];
+      combined.push({ x: p.x, y: p.y, edge: false, angle: p.angle });
+    }
+  } else if (edgePoints.length > 0) {
+    for (let i = 0; i < remaining; i++) {
+      const p = edgePoints[Math.floor((i / remaining) * edgePoints.length)];
+      combined.push({ x: p.x, y: p.y, edge: true, angle: p.angle });
+    }
+  }
+
+  combined.sort((a, b) => a.angle - b.angle);
+
+  for (let i = 0; i < VERTEX_COUNT; i++) {
+    const slot = Math.floor(i / stride) % Math.max(1, combined.length);
+    const pt = combined[slot];
+    if (!pt) continue;
+    target.x[i] = pt.x * 0.96;
+    target.y[i] = pt.y * 0.96;
+    target.z[i] = depthFn(pt.x, pt.y, pt.edge);
+    target.weight[i] = pt.edge ? 1.24 : 0.94;
+    target.connectU[i] = 0;
+    target.connectV[i] = 0;
+  }
+}
+
+function sampleMaskToGeometry(
+  size: number,
+  drawMask: (ctx: CanvasRenderingContext2D) => void,
+  depthFn: (nx: number, ny: number, isEdge: boolean) => number,
+  stride = 1
+): ShapeGeometry {
+  const geom = allocateGeometry();
+  populateGeometryFromCanvas(geom, size, drawMask, depthFn, undefined, stride);
+  return geom;
+}
+
+/**
+ * Generates an accurate 3D particle silhouette of the official GitHub Octocat mark.
+ */
+export function createGitHubLogoGeometry(): ShapeGeometry {
+  const size = 220;
+  return sampleMaskToGeometry(
+    size,
+    (ctx) => {
+      ctx.save();
+      const pad = 16;
+      const scale = (size - pad * 2) / 98;
+      ctx.translate(pad, pad + 1);
+      ctx.scale(scale, scale);
+      ctx.fillStyle = "#000000";
+      ctx.fill(new Path2D(GITHUB_INVERT_PATH));
+      ctx.restore();
+    },
+    (nx, ny, isEdge) => {
+      const r2 = Math.min(1, nx * nx + ny * ny);
+      return (1 - r2) * 0.22 + (isEdge ? 0.08 : 0);
+    },
+    SOCIAL_STEP
+  );
+}
+
+function pointOnRoundedSquare(
+  s: number,
+  half: number,
+  radius: number
+): { x: number; y: number } {
+  const straight = (half - radius) * 2;
+  const arcLen = (Math.PI * 0.5) * radius;
+  const totalPerimeter = 4 * straight + 4 * arcLen;
+  let d = (((s % 1) + 1) % 1) * totalPerimeter;
+
+  const inner = half - radius;
+
+  // Top edge (left -> right)
+  if (d < straight) return { x: -inner + d, y: -half };
+  d -= straight;
+  // Top-right corner
+  if (d < arcLen) {
+    const a = -Math.PI * 0.5 + (d / arcLen) * (Math.PI * 0.5);
+    return { x: inner + Math.cos(a) * radius, y: -inner + Math.sin(a) * radius };
+  }
+  d -= arcLen;
+  // Right edge (top -> bottom)
+  if (d < straight) return { x: half, y: -inner + d };
+  d -= straight;
+  // Bottom-right corner
+  if (d < arcLen) {
+    const a = (d / arcLen) * (Math.PI * 0.5);
+    return { x: inner + Math.cos(a) * radius, y: inner + Math.sin(a) * radius };
+  }
+  d -= arcLen;
+  // Bottom edge (right -> left)
+  if (d < straight) return { x: inner - d, y: half };
+  d -= straight;
+  // Bottom-left corner
+  if (d < arcLen) {
+    const a = Math.PI * 0.5 + (d / arcLen) * (Math.PI * 0.5);
+    return { x: -inner + Math.cos(a) * radius, y: inner + Math.sin(a) * radius };
+  }
+  d -= arcLen;
+  // Left edge (bottom -> top)
+  if (d < straight) return { x: -half, y: inner - d };
+  d -= straight;
+  // Top-left corner
+  const a = Math.PI + (d / arcLen) * (Math.PI * 0.5);
+  return { x: -inner + Math.cos(a) * radius, y: -inner + Math.sin(a) * radius };
+}
+
+/**
+ * Generates an accurate, perfectly leveled parametric 3D Instagram glyph:
+ * continuous 3-ring rounded squircle frame, 3-ring camera lens, and flash dot.
+ */
+export function createInstagramLogoGeometry(): ShapeGeometry {
+  const geom = allocateGeometry();
+  const activeCount = Math.ceil(VERTEX_COUNT / SOCIAL_STEP); // ~1152 points
+  const pts: Array<{ x: number; y: number; z: number; weight: number }> = [];
+
+  // 1. Outer rounded squircle frame (3 concentric ribbon layers for unbroken edges)
+  const frameRings = [
+    { half: 0.77, radius: 0.21, count: 185, z: 0.04 },
+    { half: 0.83, radius: 0.24, count: 205, z: 0.07 },
+    { half: 0.89, radius: 0.27, count: 220, z: 0.04 },
+  ];
+  for (const ring of frameRings) {
+    for (let k = 0; k < ring.count; k++) {
+      const p = pointOnRoundedSquare(k / ring.count, ring.half, ring.radius);
+      pts.push({ x: p.x, y: p.y, z: ring.z, weight: 1.15 });
+    }
+  }
+
+  // 2. Center camera lens (3 concentric rings)
+  const lensRings = [
+    { r: 0.3, count: 120, z: 0.14 },
+    { r: 0.35, count: 148, z: 0.18 },
+    { r: 0.4, count: 162, z: 0.14 },
+  ];
+  for (const ring of lensRings) {
+    for (let k = 0; k < ring.count; k++) {
+      const a = (k / ring.count) * Math.PI * 2;
+      pts.push({
+        x: Math.cos(a) * ring.r,
+        y: Math.sin(a) * ring.r,
+        z: ring.z,
+        weight: 1.18,
+      });
+    }
+  }
+
+  // 3. Top-right flash dot
+  const flashRemaining = Math.max(48, activeCount - pts.length);
+  const flashCx = 0.48;
+  const flashCy = -0.48;
+  for (let k = 0; k < flashRemaining; k++) {
+    const ringFrac = Math.sqrt((k + 0.5) / flashRemaining);
+    const angle = k * 2.3999632; // golden angle spiral for uniform dot fill
+    const r = ringFrac * 0.095;
+    pts.push({
+      x: flashCx + Math.cos(angle) * r,
+      y: flashCy + Math.sin(angle) * r,
+      z: 0.2,
+      weight: 1.25,
+    });
+  }
+
+  for (let i = 0; i < VERTEX_COUNT; i++) {
+    const slot = Math.floor(i / SOCIAL_STEP) % pts.length;
+    const p = pts[slot];
+    geom.x[i] = p.x;
+    geom.y[i] = p.y;
+    geom.z[i] = p.z;
+    geom.weight[i] = p.weight;
+    geom.connectU[i] = 0;
+    geom.connectV[i] = 0;
+  }
+
+  return geom;
+}
+
+/**
+ * Calm undulating core sphere used in the Social section before hovering a platform card.
+ */
+export function updateSocialIdleGeometry(
+  target: ShapeGeometry,
+  time: number
+): void {
+  for (let r = 0; r < GRID_V; r++) {
+    const phi = 0.08 + (r / (GRID_V - 1)) * (Math.PI - 0.16);
+    const sinPhi = Math.sin(phi);
+    const cosPhi = Math.cos(phi);
+
+    for (let c = 0; c < GRID_U; c++) {
+      const idx = r * GRID_U + c;
+      const theta = (c / GRID_U) * Math.PI * 2;
+      const nx = sinPhi * Math.cos(theta);
+      const ny = cosPhi;
+      const nz = sinPhi * Math.sin(theta);
+
+      const ripple =
+        1 +
+        0.1 * Math.sin(nx * 2.5 + time * 0.7) * Math.cos(ny * 2.5 - time * 0.5);
+
+      target.x[idx] = nx * ripple * 0.85;
+      target.y[idx] = ny * ripple * 0.85;
+      target.z[idx] = nz * ripple * 0.85;
+      target.weight[idx] = 0.95 + (ripple - 1) * 1.4;
+      target.connectU[idx] = 0;
+      target.connectV[idx] = 0;
+    }
+  }
+}
+
+export function createSocialIdleGeometry(): ShapeGeometry {
+  const geom = allocateGeometry();
+  updateSocialIdleGeometry(geom, 0);
+  return geom;
+}
+
+/**
+ * Samples `./images/mohlogo.png` (hand silhouette with `"moh"` cutout text)
+ * into the Social default particle geometry once the logo image loads.
+ */
+export function loadHandLogoGeometry(
+  target: ShapeGeometry,
+  onReady: () => void
+): () => void {
+  if (typeof Image === "undefined") return () => undefined;
+
+  let cancelled = false;
+  const img = new Image();
+  img.src = "./images/mohlogo.png";
+
+  img.onload = () => {
+    if (cancelled) return;
+    const size = 240;
+    const pad = 10;
+    populateGeometryFromCanvas(
+      target,
+      size,
+      (ctx) => {
+        ctx.clearRect(0, 0, size, size);
+        ctx.drawImage(img, pad, pad, size - pad * 2, size - pad * 2);
+      },
+      (nx, ny, isEdge) => {
+        const r2 = Math.min(1, nx * nx + ny * ny);
+        return (1 - r2) * 0.22 + (isEdge ? 0.08 : 0);
+      },
+      (r, g, b, a) => a > 100 && r + g + b < 420,
+      SOCIAL_STEP
+    );
+    onReady();
+  };
+
+  return () => {
+    cancelled = true;
+  };
 }

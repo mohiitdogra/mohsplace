@@ -3,14 +3,20 @@ import { projects } from "../../data/projects";
 import {
   GRID_U,
   GRID_V,
+  SOCIAL_STEP,
   VERTEX_COUNT,
   createBlobGeometry,
+  createGitHubLogoGeometry,
+  createInstagramLogoGeometry,
   createMeLoopGeometry,
   createPaperAirplaneGeometry,
   createRandomBlobConfig,
+  createSocialIdleGeometry,
   getProjectAnchorIndices,
+  loadHandLogoGeometry,
   updateBlobGeometry,
   updateMeLoopGeometry,
+  updateSocialIdleGeometry,
 } from "./sculptureShapes";
 import type { ShapeGeometry } from "./sculptureShapes";
 
@@ -48,6 +54,14 @@ function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
 
+function shortestAngleDelta(target: number, current: number): number {
+  return Math.atan2(Math.sin(target - current), Math.cos(target - current));
+}
+
+function lerpAngle(a: number, b: number, t: number): number {
+  return a + shortestAngleDelta(b, a) * t;
+}
+
 function clamp01(value: number): number {
   return Math.max(0, Math.min(1, value));
 }
@@ -62,14 +76,24 @@ function getPoseForState(
   width: number,
   height: number,
   spinAngle: number,
+  animTime: number,
   workOscillation: number,
   baseYaw: number,
   workBaseYaw: number,
   basePitch: number,
+  socialLogoFocus: number,
+  socialStageRect?: DOMRect | null,
   contactStageRect?: DOMRect | null
 ): StagePose {
   const minDim = Math.min(width, height);
   const isMobile = width < 860;
+
+  const socialCx = socialStageRect
+    ? socialStageRect.left + socialStageRect.width * 0.5
+    : width * (isMobile ? 0.5 : 0.72);
+  const socialCy = socialStageRect
+    ? socialStageRect.top + socialStageRect.height * 0.5
+    : height * (isMobile ? 0.74 : 0.5);
 
   const contactCx = contactStageRect
     ? contactStageRect.left + contactStageRect.width * (isMobile ? 0.5 : 0.52)
@@ -80,6 +104,7 @@ function getPoseForState(
 
   if (isMobile) {
     const mobilePoses: StagePose[] = [
+      // 0: Hero energy blob
       {
         cx: width * 0.56,
         cy: height * 0.23,
@@ -89,7 +114,7 @@ function getPoseForState(
         roll: 0.08,
         opacity: 0.52,
       },
-      // 1: Expanded Work blob centered in the Work stage with steady front hemisphere
+      // 1: Expanded Work blob
       {
         cx: width * 0.5,
         cy: height * 0.54,
@@ -99,6 +124,7 @@ function getPoseForState(
         roll: -0.04,
         opacity: 0.54,
       },
+      // 2: Me energy loop
       {
         cx: width * 0.52,
         cy: height * 0.34,
@@ -108,6 +134,21 @@ function getPoseForState(
         roll: 0.25,
         opacity: 0.32,
       },
+      // 3: Social showcase (larger floating moh hand logo or leveled GitHub/Instagram logo)
+      {
+        cx:
+          socialCx +
+          Math.sin(animTime * 0.65) * 8 * (1 - socialLogoFocus),
+        cy:
+          socialCy +
+          Math.cos(animTime * 0.52) * 6 * (1 - socialLogoFocus),
+        scale: lerp(Math.min(minDim * 0.31, 142), Math.min(minDim * 0.25, 118), socialLogoFocus),
+        yaw: lerpAngle(-0.05 + Math.sin(animTime * 0.55) * 0.12, 0, socialLogoFocus),
+        pitch: lerpAngle(0.03 + Math.cos(animTime * 0.45) * 0.07, 0, socialLogoFocus),
+        roll: lerpAngle(Math.sin(animTime * 0.38) * 0.05, 0, socialLogoFocus),
+        opacity: lerp(0.84, 0.9, socialLogoFocus),
+      },
+      // 4: Contact paper airplane
       {
         cx: contactCx,
         cy: contactCy,
@@ -122,6 +163,7 @@ function getPoseForState(
   }
 
   const desktopPoses: StagePose[] = [
+    // 0: Hero energy blob
     {
       cx: width * 0.73,
       cy: height * 0.5,
@@ -131,7 +173,7 @@ function getPoseForState(
       roll: 0.06,
       opacity: 0.85,
     },
-    // 1: Expanded Work blob centered in the white room, holding front nodes steady
+    // 1: Expanded Work blob
     {
       cx: width * 0.5,
       cy: height * 0.58,
@@ -141,6 +183,7 @@ function getPoseForState(
       roll: -0.03,
       opacity: 0.7,
     },
+    // 2: Me energy loop
     {
       cx: width * 0.57,
       cy: height * 0.5,
@@ -150,6 +193,21 @@ function getPoseForState(
       roll: 0.22,
       opacity: 0.44,
     },
+    // 3: Social showcase (larger floating moh hand logo or leveled GitHub/Instagram logo)
+    {
+      cx:
+        socialCx +
+        Math.sin(animTime * 0.65) * 14 * (1 - socialLogoFocus),
+      cy:
+        socialCy +
+        Math.cos(animTime * 0.52) * 11 * (1 - socialLogoFocus),
+      scale: minDim * lerp(0.34, 0.27, socialLogoFocus),
+      yaw: lerpAngle(-0.06 + Math.sin(animTime * 0.55) * 0.14, 0, socialLogoFocus),
+      pitch: lerpAngle(0.04 + Math.cos(animTime * 0.45) * 0.08, 0, socialLogoFocus),
+      roll: lerpAngle(Math.sin(animTime * 0.38) * 0.06, 0, socialLogoFocus),
+      opacity: lerp(0.86, 0.92, socialLogoFocus),
+    },
+    // 4: Contact paper airplane
     {
       cx: contactCx,
       cy: contactCy,
@@ -169,30 +227,36 @@ function interpolatePose(a: StagePose, b: StagePose, t: number): StagePose {
     cx: lerp(a.cx, b.cx, s),
     cy: lerp(a.cy, b.cy, s),
     scale: lerp(a.scale, b.scale, s),
-    yaw: lerp(a.yaw, b.yaw, s),
-    pitch: lerp(a.pitch, b.pitch, s),
-    roll: lerp(a.roll, b.roll, s),
+    yaw: lerpAngle(a.yaw, b.yaw, s),
+    pitch: lerpAngle(a.pitch, b.pitch, s),
+    roll: lerpAngle(a.roll, b.roll, s),
     opacity: lerp(a.opacity, b.opacity, s),
   };
 }
 
+/**
+ * Computes continuous scroll stage [0..4] across:
+ * Hero (0) -> Work (1) -> Me (2) -> Social (3) -> Contact (4).
+ */
 function computeScrollStageTarget(): number {
   const workEl = document.getElementById("work");
   const meEl = document.getElementById("me");
+  const socialEl = document.getElementById("social");
   const contactEl = document.getElementById("contact");
 
-  if (!workEl || !meEl || !contactEl) return 0;
+  if (!workEl || !meEl || !socialEl || !contactEl) return 0;
 
   const vh = window.innerHeight || 1;
   const scrollY = window.scrollY;
   const maxScroll = Math.max(1, document.documentElement.scrollHeight - vh);
 
   if (scrollY >= maxScroll - 8) {
-    return 3;
+    return 4;
   }
 
   const workTop = workEl.getBoundingClientRect().top;
   const meTop = meEl.getBoundingClientRect().top;
+  const socialTop = socialEl.getBoundingClientRect().top;
   const contactTop = contactEl.getBoundingClientRect().top;
 
   const enterStart = vh * 0.82;
@@ -201,6 +265,7 @@ function computeScrollStageTarget(): number {
 
   const pWork = clamp01((enterStart - workTop) / span);
   const pMe = clamp01((enterStart - meTop) / span);
+  const pSocial = clamp01((enterStart - socialTop) / span);
 
   const contactTriggerStart = vh * 0.86;
   const remainingToBottom = Math.max(1, maxScroll - scrollY);
@@ -210,7 +275,7 @@ function computeScrollStageTarget(): number {
   const pContactFromBottom = clamp01(1 - remainingToBottom / (vh * 0.35));
   const pContact = Math.max(pContactFromRect, pContactFromBottom);
 
-  return pWork + pMe + pContact;
+  return pWork + pMe + pSocial + pContact;
 }
 
 export default function BackgroundSculpture() {
@@ -233,12 +298,21 @@ export default function BackgroundSculpture() {
     const heroBlobGeom = createBlobGeometry(blobConfig);
     const workBlobGeom = createBlobGeometry(blobConfig);
     const meLoopGeom = createMeLoopGeometry();
+    const socialIdleGeom = createSocialIdleGeometry();
+    const socialBlendedGeom = createSocialIdleGeometry();
+    let socialHandLoaded = false;
+    const cancelHandLoad = loadHandLogoGeometry(socialIdleGeom, () => {
+      socialHandLoaded = true;
+    });
+    const githubLogoGeom = createGitHubLogoGeometry();
+    const instagramLogoGeom = createInstagramLogoGeometry();
     const airplaneGeom = createPaperAirplaneGeometry();
 
     const shapes: ShapeGeometry[] = [
       heroBlobGeom,
       workBlobGeom,
       meLoopGeom,
+      socialBlendedGeom,
       airplaneGeom,
     ];
 
@@ -283,6 +357,11 @@ export default function BackgroundSculpture() {
 
     let workTime = 0;
     let workTimeSpeed = 1;
+    let smoothYaw = blobConfig.baseYaw;
+    let smoothPitch = blobConfig.basePitch + 0.1;
+    let smoothRoll = 0.06;
+    let githubWeight = 0;
+    let instagramWeight = 0;
     let gridCompress =
       document.body.dataset.workView === "grid" ? 1 : 0;
     let expandBurst = 0;
@@ -342,6 +421,7 @@ export default function BackgroundSculpture() {
       const isReduced = reducedMotion.matches;
 
       const isWorkHovering = document.body.dataset.workHover === "true";
+      const socialHover = document.body.dataset.socialHover ?? "";
       const currentWorkView = document.body.dataset.workView ?? "blob";
       if (currentWorkView !== prevWorkView) {
         if (currentWorkView === "blob") {
@@ -350,11 +430,16 @@ export default function BackgroundSculpture() {
         prevWorkView = currentWorkView;
       }
 
+      const targetGithub = socialHover === "github" ? 1 : 0;
+      const targetInstagram = socialHover === "instagram" ? 1 : 0;
+
       if (isReduced) {
         smoothStage = targetStage;
         pointerStrength = 0;
         gridCompress = currentWorkView === "grid" ? 1 : 0;
         expandBurst = 0;
+        githubWeight = targetGithub;
+        instagramWeight = targetInstagram;
       } else {
         const stageFollow = 1 - Math.exp(-dt * 6.2);
         smoothStage += (targetStage - smoothStage) * stageFollow;
@@ -363,6 +448,10 @@ export default function BackgroundSculpture() {
         gridCompress +=
           (targetCompress - gridCompress) * (1 - Math.exp(-dt * 5.2));
         expandBurst *= Math.exp(-dt * 3.8);
+
+        const logoFollow = 1 - Math.exp(-dt * 7.5);
+        githubWeight += (targetGithub - githubWeight) * logoFollow;
+        instagramWeight += (targetInstagram - instagramWeight) * logoFollow;
 
         const cursorFollow = 1 - Math.exp(-dt * 14);
         smoothCursorX += (pointerScreenX - smoothCursorX) * cursorFollow;
@@ -376,15 +465,14 @@ export default function BackgroundSculpture() {
         pointerStrength +=
           (targetStrength - pointerStrength) * (1 - Math.exp(-dt * 6));
 
-        // Gently slow and pause Work-blob motion while hovering or pinning a project node
         const targetSpeed = isWorkHovering ? 0 : 1;
         workTimeSpeed += (targetSpeed - workTimeSpeed) * (1 - Math.exp(-dt * 7));
         workTime += dt * workTimeSpeed;
       }
 
-      const clampedStage = Math.max(0, Math.min(3, smoothStage));
-      const indexA = Math.min(2, Math.floor(clampedStage));
-      const indexB = Math.min(3, indexA + 1);
+      const clampedStage = Math.max(0, Math.min(4, smoothStage));
+      const indexA = Math.min(3, Math.floor(clampedStage));
+      const indexB = Math.min(4, indexA + 1);
       const frac = clampedStage - indexA;
       const morphT = smoothstep(frac);
 
@@ -399,14 +487,55 @@ export default function BackgroundSculpture() {
       if (indexA === 2 || indexB === 2) {
         updateMeLoopGeometry(meLoopGeom, animTime);
       }
+      if (indexA === 3 || indexB === 3) {
+        if (!socialHandLoaded) {
+          updateSocialIdleGeometry(socialIdleGeom, animTime);
+        }
+        const rawSum = githubWeight + instagramWeight;
+        const wGit = rawSum > 1 ? githubWeight / rawSum : githubWeight;
+        const wInsta = rawSum > 1 ? instagramWeight / rawSum : instagramWeight;
+        const wIdle = Math.max(0, 1 - wGit - wInsta);
+
+        for (let i = 0; i < VERTEX_COUNT; i++) {
+          socialBlendedGeom.x[i] =
+            socialIdleGeom.x[i] * wIdle +
+            githubLogoGeom.x[i] * wGit +
+            instagramLogoGeom.x[i] * wInsta;
+          socialBlendedGeom.y[i] =
+            socialIdleGeom.y[i] * wIdle +
+            githubLogoGeom.y[i] * wGit +
+            instagramLogoGeom.y[i] * wInsta;
+          socialBlendedGeom.z[i] =
+            socialIdleGeom.z[i] * wIdle +
+            githubLogoGeom.z[i] * wGit +
+            instagramLogoGeom.z[i] * wInsta;
+          socialBlendedGeom.weight[i] =
+            socialIdleGeom.weight[i] * wIdle +
+            githubLogoGeom.weight[i] * wGit +
+            instagramLogoGeom.weight[i] * wInsta;
+        }
+      }
+
+      const socialLogoFocus = clamp01(githubWeight + instagramWeight);
+
+      const socialStageEl =
+        indexA === 3 || indexB === 3
+          ? document.querySelector(".social-stage-space")
+          : null;
+      const socialRect = socialStageEl
+        ? socialStageEl.getBoundingClientRect()
+        : null;
 
       const contactStageEl =
-        indexB === 3 ? document.querySelector(".contact-stage-space") : null;
+        indexA === 4 || indexB === 4
+          ? document.querySelector(".contact-stage-space")
+          : null;
       const contactRect = contactStageEl
         ? contactStageEl.getBoundingClientRect()
         : null;
 
-      const spinAngle = animTime * blobConfig.spinSpeed;
+      const TAU = Math.PI * 2;
+      const spinAngle = ((animTime * blobConfig.spinSpeed) % TAU + TAU) % TAU;
       const workOscillation = Math.sin(workTime * 0.34);
 
       const poseA = getPoseForState(
@@ -414,10 +543,13 @@ export default function BackgroundSculpture() {
         width,
         height,
         spinAngle,
+        animTime,
         workOscillation,
         blobConfig.baseYaw,
         workBaseYaw,
         blobConfig.basePitch,
+        socialLogoFocus,
+        socialRect,
         contactRect
       );
       const poseB = getPoseForState(
@@ -425,42 +557,64 @@ export default function BackgroundSculpture() {
         width,
         height,
         spinAngle,
+        animTime,
         workOscillation,
         blobConfig.baseYaw,
         workBaseYaw,
         blobConfig.basePitch,
+        socialLogoFocus,
+        socialRect,
         contactRect
       );
       const pose = interpolatePose(poseA, poseB, frac);
 
-      // Disable cursor repulsion in the Work section so project nodes stay steady under pointer
       const workPresence = clamp01(1 - Math.abs(clampedStage - 1) * 1.45);
       const effectiveCompress = smoothstep(gridCompress) * smoothstep(workPresence);
-      const repelMask = 1 - smoothstep(workPresence);
-      const effectivePointerStrength = pointerStrength * repelMask;
-      const parallaxMask = 1 - smoothstep(workPresence) * 0.8;
+      const socialPresence = smoothstep(
+        clamp01(1 - Math.abs(clampedStage - 3) * 1.35)
+      );
+      const socialLogoPresence = socialPresence * socialLogoFocus;
+      const repelMask =
+        (1 - smoothstep(workPresence)) * (1 - socialLogoPresence * 0.85);
+      const parallaxMask =
+        (1 - smoothstep(workPresence) * 0.8) * (1 - socialLogoPresence * 0.65);
 
-      // Compress the expanded Work mesh gently when Grid view is active
+      const effectivePointerStrength = pointerStrength * repelMask;
+
       pose.scale *= 1 - 0.62 * effectiveCompress;
       pose.opacity *= 1 - 0.68 * effectiveCompress;
 
       const airplaneGlide =
-        clampedStage > 2
-          ? Math.sin(animTime * 1.4) * 0.06 * (clampedStage - 2)
+        clampedStage > 3
+          ? Math.sin(animTime * 1.4) * 0.06 * (clampedStage - 3)
           : 0;
 
-      const yaw = pose.yaw + smoothNormX * 0.14 * parallaxMask;
-      const pitch = pose.pitch + smoothNormY * 0.1 * parallaxMask + airplaneGlide;
-      const roll =
+      const targetYaw = pose.yaw + smoothNormX * 0.14 * parallaxMask;
+      const targetPitch =
+        pose.pitch + smoothNormY * 0.1 * parallaxMask + airplaneGlide;
+      const targetRoll =
         pose.roll +
-        Math.cos(animTime * 1.1) * 0.04 * (clampedStage > 2 ? clampedStage - 2 : 0);
+        Math.cos(animTime * 1.1) *
+          0.04 *
+          (clampedStage > 3 ? clampedStage - 3 : 0);
 
-      const cosY = Math.cos(yaw);
-      const sinY = Math.sin(yaw);
-      const cosX = Math.cos(pitch);
-      const sinX = Math.sin(pitch);
-      const cosZ = Math.cos(roll);
-      const sinZ = Math.sin(roll);
+      if (isReduced) {
+        smoothYaw = targetYaw;
+        smoothPitch = targetPitch;
+        smoothRoll = targetRoll;
+      } else {
+        const angleFollow = 1 - Math.exp(-dt * 5.8);
+        smoothYaw += shortestAngleDelta(targetYaw, smoothYaw) * angleFollow;
+        smoothPitch += shortestAngleDelta(targetPitch, smoothPitch) * angleFollow;
+        smoothRoll += shortestAngleDelta(targetRoll, smoothRoll) * angleFollow;
+      }
+
+      const cosY = Math.cos(smoothYaw);
+      const sinY = Math.sin(smoothYaw);
+      const cosX = Math.cos(smoothPitch);
+      const sinX = Math.sin(smoothPitch);
+      const cosZ = Math.cos(smoothRoll);
+      const sinZ = Math.sin(smoothRoll);
 
       const shapeA = shapes[indexA];
       const shapeB = shapes[indexB];
@@ -476,7 +630,14 @@ export default function BackgroundSculpture() {
         let ly = lerp(shapeA.y[i], shapeB.y[i], morphT);
         let lz = lerp(shapeA.z[i], shapeB.z[i], morphT);
 
-        // Brief particle swirl as the compressed mesh blooms back from Grid into Blob
+        // Subtle organic floating shimmer on the moh hand particles so it feels alive
+        if (!isReduced && socialPresence > 0.05 && socialLogoFocus < 0.95) {
+          const handWave = socialPresence * (1 - socialLogoFocus);
+          lz += Math.sin(lx * 3.4 + ly * 2.2 + animTime * 1.5) * 0.055 * handWave;
+          lx += Math.sin(ly * 3.1 + animTime * 1.2) * 0.014 * handWave;
+          ly += Math.cos(lx * 2.9 + animTime * 1.1) * 0.014 * handWave;
+        }
+
         if (expandBurst > 0.01 && workPresence > 0.05) {
           const burstAmt = expandBurst * workPresence * 0.28;
           const phase = i * 0.37 + animTime * 4;
@@ -537,16 +698,17 @@ export default function BackgroundSculpture() {
       const useU = morphT < 0.5 ? shapeA.connectU : shapeB.connectU;
       const useV = morphT < 0.5 ? shapeA.connectV : shapeB.connectV;
 
-      // 1. Hide connecting lines on the Hero & Work blobs for a pure dotted wave look;
-      // gently reveal subtle fold edges on the Me loop and Contact paper airplane
-      const nonBlobLineFactor = smoothstep(clamp01((clampedStage - 1.2) / 0.65));
+      // Show subtle fold lines on Me loop and Contact paper airplane; pure dots on Blob & Social logos
+      const isMeOrContact =
+        smoothstep(clamp01((clampedStage - 1.35) / 0.55)) *
+          (1 - smoothstep(clamp01(1 - Math.abs(clampedStage - 3) * 1.25)));
 
-      if (nonBlobLineFactor > 0.01) {
+      if (isMeOrContact > 0.01) {
         ctx.lineWidth = 0.6;
         for (let b = 0; b < MESH_BANDS.length; b++) {
           const band = MESH_BANDS[b];
           const lineAlpha =
-            pose.opacity * 0.32 * band.alphaScale * nonBlobLineFactor;
+            pose.opacity * 0.32 * band.alphaScale * isMeOrContact;
           if (lineAlpha < 0.008) continue;
 
           ctx.beginPath();
@@ -577,14 +739,17 @@ export default function BackgroundSculpture() {
         }
       }
 
-      // 2. High-density iridescent particle dots forming the sculpted surface ribs
+      // Render iridescent particle dots (sparsed cleanly in Social so logos stay crisp & airy)
+      const extraDotFactor = 1 - socialPresence;
+      const dotSizeBoost = 1 + socialPresence * 0.16;
+
       for (let b = 0; b < DOT_BANDS.length; b++) {
         const band = DOT_BANDS[b];
         const dotAlpha = pose.opacity * band.alphaScale;
         if (dotAlpha < 0.01) continue;
 
         ctx.beginPath();
-        for (let i = 0; i < VERTEX_COUNT; i++) {
+        for (let i = 0; i < VERTEX_COUNT; i += SOCIAL_STEP) {
           const d = projDepth[i];
           if (d < band.minDepth || d >= band.maxDepth) continue;
 
@@ -592,6 +757,7 @@ export default function BackgroundSculpture() {
           const y = projY[i];
           const radius =
             (0.9 + d * 1.12 + projBoost[i] * 0.7) *
+            dotSizeBoost *
             Math.min(1.32, projWeight[i]);
 
           ctx.moveTo(x + radius, y);
@@ -599,9 +765,30 @@ export default function BackgroundSculpture() {
         }
         ctx.fillStyle = `rgba(${band.rgb}, ${dotAlpha.toFixed(3)})`;
         ctx.fill();
+
+        const extraAlpha = dotAlpha * extraDotFactor;
+        if (extraAlpha >= 0.012) {
+          ctx.beginPath();
+          for (let i = 0; i < VERTEX_COUNT; i++) {
+            if (i % SOCIAL_STEP === 0) continue;
+            const d = projDepth[i];
+            if (d < band.minDepth || d >= band.maxDepth) continue;
+
+            const x = projX[i];
+            const y = projY[i];
+            const radius =
+              (0.9 + d * 1.12 + projBoost[i] * 0.7) *
+              Math.min(1.32, projWeight[i]);
+
+            ctx.moveTo(x + radius, y);
+            ctx.arc(x, y, radius, 0, Math.PI * 2);
+          }
+          ctx.fillStyle = `rgba(${band.rgb}, ${extraAlpha.toFixed(3)})`;
+          ctx.fill();
+        }
       }
 
-      // 3. Soft energy halos + cached DOM position sync for Work project anchor nodes
+      // Sync Work anchor nodes
       if (!cachedStageEl || !cachedStageEl.isConnected) {
         cachedStageEl = document.querySelector<HTMLElement>(".work-nodes-stage");
         cachedNodeEls.clear();
@@ -632,7 +819,6 @@ export default function BackgroundSculpture() {
             const vx = stageRect.left + localX;
             const vy = stageRect.top + localY;
 
-            // Lightweight concentric halo without per-frame gradient allocations
             ctx.fillStyle = `rgba(46, 134, 244, ${(0.14 * nodeVisibility).toFixed(3)})`;
             ctx.beginPath();
             ctx.arc(vx, vy, 20, 0, Math.PI * 2);
@@ -674,6 +860,7 @@ export default function BackgroundSculpture() {
     frameId = requestAnimationFrame(render);
 
     return () => {
+      cancelHandLoad();
       cancelAnimationFrame(frameId);
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onResize);

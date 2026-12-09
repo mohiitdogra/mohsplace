@@ -1,7 +1,26 @@
-import { useRef } from "react";
+import { Component, useRef } from "react";
+import type { ReactNode } from "react";
 import { useWaterDistortion } from "../../hooks/useWaterDistortion";
 import BackgroundSculpture from "./BackgroundSculpture";
 import "./WhiteRoom.css";
+
+type BoundaryState = { hasError: boolean };
+
+class SculptureBoundary extends Component<
+  { children: ReactNode },
+  BoundaryState
+> {
+  state: BoundaryState = { hasError: false };
+
+  static getDerivedStateFromError(): BoundaryState {
+    return { hasError: true };
+  }
+
+  render() {
+    if (this.state.hasError) return null;
+    return this.props.children;
+  }
+}
 
 export default function WhiteRoom() {
   const turbulenceRef = useRef<SVGFETurbulenceElement | null>(null);
@@ -14,7 +33,9 @@ export default function WhiteRoom() {
       <div className="back-wall" />
       <div className="floor" />
       <div className="ambient-shadow" />
-      <BackgroundSculpture />
+      <SculptureBoundary>
+        <BackgroundSculpture />
+      </SculptureBoundary>
 
       <svg className="filter-definitions" focusable="false">
         <filter

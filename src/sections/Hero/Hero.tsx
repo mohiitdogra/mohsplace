@@ -15,11 +15,17 @@ export default function Hero() {
         <p className="hero-subtitle">{portfolioProfile.headline}</p>
 
         <div className="hero-actions">
-          <a className="hero-cta hero-cta-primary water-ui" href="#work">
+          <a
+            className="hero-cta hero-cta-primary liquid-glass liquid-glass--dark water-ui"
+            href="#work"
+          >
             <span>View Selected Work</span>
             <span aria-hidden="true">↓</span>
           </a>
-          <a className="hero-cta hero-cta-secondary water-ui" href="#contact">
+          <a
+            className="hero-cta hero-cta-secondary liquid-glass water-ui"
+            href="#contact"
+          >
             <span>Get in Touch</span>
           </a>
         </div>

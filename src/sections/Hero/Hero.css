@@ -62,38 +62,10 @@
   align-items: center;
   gap: 0.65rem;
   padding: 0.85rem 1.45rem;
-  border-radius: 999px;
   text-decoration: none;
   font-size: 0.86rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-}
-
-.hero-cta-primary {
-  background: var(--color-ink);
-  color: #f6f6f5;
-  border: 1px solid var(--color-ink);
-}
-
-.hero-cta-primary:hover,
-.hero-cta-primary:focus-visible {
-  transform: translateY(-2px);
-  box-shadow: 0 12px 28px rgba(34, 34, 32, 0.14);
-}
-
-.hero-cta-secondary {
-  background: var(--surface-glass);
-  color: var(--color-ink);
-  border: 1px solid var(--color-hairline-strong);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-}
-
-.hero-cta-secondary:hover,
-.hero-cta-secondary:focus-visible {
-  background: var(--surface-glass-hover);
-  border-color: var(--color-ink);
-  transform: translateY(-2px);
 }
 
 .home-caption {
