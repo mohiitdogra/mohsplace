@@ -343,8 +343,8 @@ export default function BackgroundSculpture() {
     const projDepth = new Float32Array(VERTEX_COUNT);
     const projWeight = new Float32Array(VERTEX_COUNT);
     const projBoost = new Float32Array(VERTEX_COUNT);
-    const repelX = new Float32Array(VERTEX_COUNT);
-    const repelY = new Float32Array(VERTEX_COUNT);
+    const attractX = new Float32Array(VERTEX_COUNT);
+    const attractY = new Float32Array(VERTEX_COUNT);
 
     let width = window.innerWidth;
     let height = window.innerHeight;
@@ -715,14 +715,14 @@ export default function BackgroundSculpture() {
             ? 0
             : socialEnterT
         : 1;
-      const repelMask =
+      const attractMask =
         (1 - smoothstep(workPresence)) *
         (1 - socialLogoPresence * 0.85) *
         meSocialActiveMask;
       const parallaxMask =
         (1 - smoothstep(workPresence) * 0.8) * (1 - socialLogoPresence * 0.65);
 
-      const effectivePointerStrength = pointerStrength * repelMask;
+      const effectivePointerStrength = pointerStrength * attractMask;
 
       pose.scale *= 1 - 0.62 * effectiveCompress;
       pose.opacity *= 1 - 0.68 * effectiveCompress;
@@ -763,10 +763,10 @@ export default function BackgroundSculpture() {
       const shapeB = shapes[indexB];
 
       const cameraDistance = 3.6;
-      const repelRadius = width < 720 ? 110 : 155;
-      const repelRadiusSq = repelRadius * repelRadius;
-      const maxPush = width < 720 ? 30 : 48;
-      const springFollow = isReduced ? 1 : 1 - Math.exp(-dt * 11);
+      const attractRadius = width < 720 ? 115 : 165;
+      const attractRadiusSq = attractRadius * attractRadius;
+      const maxPull = width < 720 ? 13 : 20;
+      const springFollow = isReduced ? 1 : 1 - Math.exp(-dt * 9);
 
       const offscreenMargin = Math.max(90, width * 0.08);
       const offscreenSpread = width * 0.35;
@@ -912,29 +912,37 @@ export default function BackgroundSculpture() {
         let localBoost = 0;
 
         if (effectivePointerStrength > 0.01) {
-          const dx = baseSx - smoothCursorX;
-          const dy = baseSy - smoothCursorY;
-          const distSq = dx * dx + dy * dy;
+          const toCursorX = smoothCursorX - baseSx;
+          const toCursorY = smoothCursorY - baseSy;
+          const distSq = toCursorX * toCursorX + toCursorY * toCursorY;
 
-          if (distSq < repelRadiusSq && distSq > 0.01) {
+          if (distSq < attractRadiusSq && distSq > 0.01) {
             const dist = Math.sqrt(distSq);
-            const falloff = 1 - dist / repelRadius;
-            const push = falloff * falloff * maxPush * effectivePointerStrength;
+            const falloff = 1 - dist / attractRadius;
+            const rawHash = Math.sin(i * 12.9898) * 43758.5453;
+            const particleRand = rawHash - Math.floor(rawHash);
+            const particleResp = 0.68 + 0.52 * particleRand;
+
+            // Cap pull below ~40% of distance so particles gently drift toward the cursor without collapsing or overshooting
+            const pull =
+              Math.min(maxPull, dist * 0.34) *
+              falloff *
+              falloff *
+              particleResp *
+              effectivePointerStrength;
             const invDist = 1 / dist;
 
-            const nx = dx * invDist;
-            const ny = dy * invDist;
-            targetOffX = (nx - ny * 0.22) * push;
-            targetOffY = (ny + nx * 0.22) * push;
-            localBoost = falloff;
+            targetOffX = toCursorX * invDist * pull;
+            targetOffY = toCursorY * invDist * pull;
+            localBoost = falloff * Math.min(1, dist / 28) * 0.65;
           }
         }
 
-        repelX[i] += (targetOffX - repelX[i]) * springFollow;
-        repelY[i] += (targetOffY - repelY[i]) * springFollow;
+        attractX[i] += (targetOffX - attractX[i]) * springFollow;
+        attractY[i] += (targetOffY - attractY[i]) * springFollow;
 
-        projX[i] = baseSx + repelX[i];
-        projY[i] = baseSy + repelY[i];
+        projX[i] = baseSx + attractX[i];
+        projY[i] = baseSy + attractY[i];
         projDepth[i] = clamp01(
           (rz + 1.15) / 2.3 + liquidCrest * 0.38 * liquidAmt
         );
