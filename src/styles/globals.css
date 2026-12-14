@@ -2,10 +2,6 @@
 @import "./variables.css";
 @import "./typography.css";
 
-html {
-  scroll-behavior: smooth;
-}
-
 body {
   background: var(--color-room-wall);
   color: var(--color-ink);

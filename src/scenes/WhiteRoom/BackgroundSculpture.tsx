@@ -8,14 +8,14 @@ import {
   createBlobGeometry,
   createGitHubLogoGeometry,
   createInstagramLogoGeometry,
-  createMeLoopGeometry,
+  createMeWaveGeometry,
   createPaperAirplaneGeometry,
   createRandomBlobConfig,
   createSocialIdleGeometry,
   getProjectAnchorIndices,
   loadHandLogoGeometry,
   updateBlobGeometry,
-  updateMeLoopGeometry,
+  updateMeWaveGeometry,
   updateSocialIdleGeometry,
 } from "./sculptureShapes";
 import type { ShapeGeometry } from "./sculptureShapes";
@@ -24,6 +24,8 @@ type StagePose = {
   cx: number;
   cy: number;
   scale: number;
+  scaleX?: number;
+  scaleY?: number;
   yaw: number;
   pitch: number;
   roll: number;
@@ -69,6 +71,26 @@ function clamp01(value: number): number {
 function smoothstep(t: number): number {
   const c = clamp01(t);
   return c * c * (3 - 2 * c);
+}
+
+function sampleSpline(points: readonly number[], t: number): number {
+  const n = points.length;
+  const scaled = clamp01(t) * (n - 1);
+  const seg = Math.min(n - 2, Math.floor(scaled));
+  const localT = scaled - seg;
+  const p0 = points[Math.max(0, seg - 1)];
+  const p1 = points[seg];
+  const p2 = points[seg + 1];
+  const p3 = points[Math.min(n - 1, seg + 2)];
+  const t2 = localT * localT;
+  const t3 = t2 * localT;
+  return (
+    0.5 *
+    (2 * p1 +
+      (-p0 + p2) * localT +
+      (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 +
+      (-p0 + 3 * p1 - 3 * p2 + p3) * t3)
+  );
 }
 
 function getPoseForState(
@@ -124,15 +146,17 @@ function getPoseForState(
         roll: -0.04,
         opacity: 0.54,
       },
-      // 2: Me energy loop
+      // 2: Me expansive 4-layer flowing particle wave
       {
         cx: width * 0.52,
-        cy: height * 0.34,
-        scale: minDim * 0.24,
-        yaw: spinAngle * 0.9,
-        pitch: 0.62,
-        roll: 0.25,
-        opacity: 0.32,
+        cy: height * 0.56,
+        scale: minDim * 0.34,
+        scaleX: width * 0.42,
+        scaleY: height * 0.28,
+        yaw: -0.04 + Math.sin(animTime * 0.28) * 0.04,
+        pitch: 0.12 + Math.cos(animTime * 0.22) * 0.03,
+        roll: -0.02,
+        opacity: 0.36,
       },
       // 3: Social showcase (larger floating moh hand logo or leveled GitHub/Instagram logo)
       {
@@ -183,15 +207,17 @@ function getPoseForState(
       roll: -0.03,
       opacity: 0.7,
     },
-    // 2: Me energy loop
+    // 2: Me undulating 3D wave sheet (65-75% viewport width & height, center-right)
     {
-      cx: width * 0.57,
-      cy: height * 0.5,
-      scale: minDim * 0.26,
-      yaw: spinAngle * 0.85 + 0.4,
-      pitch: 0.58,
-      roll: 0.22,
-      opacity: 0.44,
+      cx: width * 0.61,
+      cy: height * 0.51,
+      scale: minDim * 0.35,
+      scaleX: width * 0.35,
+      scaleY: height * 0.35,
+      yaw: -0.05 + Math.sin(animTime * 0.28) * 0.05,
+      pitch: 0.14 + Math.cos(animTime * 0.22) * 0.04,
+      roll: -0.03,
+      opacity: 0.62,
     },
     // 3: Social showcase (larger floating moh hand logo or leveled GitHub/Instagram logo)
     {
@@ -227,6 +253,8 @@ function interpolatePose(a: StagePose, b: StagePose, t: number): StagePose {
     cx: lerp(a.cx, b.cx, s),
     cy: lerp(a.cy, b.cy, s),
     scale: lerp(a.scale, b.scale, s),
+    scaleX: lerp(a.scaleX ?? a.scale, b.scaleX ?? b.scale, s),
+    scaleY: lerp(a.scaleY ?? a.scale, b.scaleY ?? b.scale, s),
     yaw: lerpAngle(a.yaw, b.yaw, s),
     pitch: lerpAngle(a.pitch, b.pitch, s),
     roll: lerpAngle(a.roll, b.roll, s),
@@ -299,7 +327,7 @@ export default function BackgroundSculpture() {
 
     const heroBlobGeom = createBlobGeometry(blobConfig);
     const workBlobGeom = createBlobGeometry(blobConfig);
-    const meLoopGeom = createMeLoopGeometry();
+    const meWaveGeom = createMeWaveGeometry(workBaseYaw);
     const socialIdleGeom = createSocialIdleGeometry();
     const socialBlendedGeom = createSocialIdleGeometry();
     let socialHandLoaded = false;
@@ -313,7 +341,7 @@ export default function BackgroundSculpture() {
     const shapes: ShapeGeometry[] = [
       heroBlobGeom,
       workBlobGeom,
-      meLoopGeom,
+      meWaveGeom,
       socialBlendedGeom,
       airplaneGeom,
     ];
@@ -323,8 +351,8 @@ export default function BackgroundSculpture() {
     const projDepth = new Float32Array(VERTEX_COUNT);
     const projWeight = new Float32Array(VERTEX_COUNT);
     const projBoost = new Float32Array(VERTEX_COUNT);
-    const repelX = new Float32Array(VERTEX_COUNT);
-    const repelY = new Float32Array(VERTEX_COUNT);
+    const attractX = new Float32Array(VERTEX_COUNT);
+    const attractY = new Float32Array(VERTEX_COUNT);
 
     let width = window.innerWidth;
     let height = window.innerHeight;
@@ -369,6 +397,7 @@ export default function BackgroundSculpture() {
     let expandBurst = 0;
     let prevWorkView = document.body.dataset.workView ?? "blob";
     let cachedStageEl: HTMLElement | null = null;
+    let cachedContactHeadingEl: HTMLElement | null = null;
     const cachedNodeEls = new Map<string, HTMLElement>();
 
     const startTime = performance.now();
@@ -443,9 +472,14 @@ export default function BackgroundSculpture() {
         githubWeight = targetGithub;
         instagramWeight = targetInstagram;
       } else {
-        // Slower, unhurried scroll damping so particle morphs and flight feel natural
-        const stageFollow = 1 - Math.exp(-dt * 2.8);
-        smoothStage += (targetStage - smoothStage) * stageFollow;
+        // Cap stage transition speed so fast scroll/jumps still glide cleanly through every animation
+        const stageFollow = 1 - Math.exp(-dt * 3.2);
+        const rawStageStep = (targetStage - smoothStage) * stageFollow;
+        const maxStageStep = 0.92 * dt;
+        smoothStage +=
+          Math.abs(rawStageStep) > maxStageStep
+            ? Math.sign(rawStageStep) * maxStageStep
+            : rawStageStep;
 
         const targetCompress = currentWorkView === "grid" ? 1 : 0;
         gridCompress +=
@@ -488,7 +522,7 @@ export default function BackgroundSculpture() {
         updateBlobGeometry(workBlobGeom, blobConfig, workTime * 0.72, 1.18);
       }
       if (indexA === 2 || indexB === 2) {
-        updateMeLoopGeometry(meLoopGeom, animTime);
+        updateMeWaveGeometry(meWaveGeom, animTime, workBaseYaw);
       }
       if (indexA === 3 || indexB === 3) {
         if (!socialHandLoaded) {
@@ -572,34 +606,113 @@ export default function BackgroundSculpture() {
       let pose = interpolatePose(poseA, poseB, frac);
       let effectiveMorphT = morphT;
 
-      // Social -> Contact: particles sweep off left between Social and Contact (0..0.52),
-      // then paper plane flies in from the left when halfway into Contact (0.52..1.0)
-      const isSocialToContact = indexA === 3 && indexB === 4;
-      const exitEnd = 0.52;
-      let socialExitT = 0;
-      let planeEnterT = 0;
+      // Me -> Social: Me loop breaks apart and scatters off-screen left & right out of sight (0..0.44),
+      // stays completely out of sight across the midpoint (0.44..0.56), then sweeps in from off-screen into Social (0.56..1.0)
+      const isMeToSocial = !isReduced && indexA === 2 && indexB === 3;
+      const meExitEnd = 0.44;
+      const socialEnterStart = 0.56;
+      let meExitT = 0;
+      let socialEnterT = 0;
 
-      if (isSocialToContact) {
-        if (frac <= exitEnd) {
-          socialExitT = smoothstep(frac / exitEnd);
+      if (isMeToSocial) {
+        if (frac <= meExitEnd) {
+          meExitT = smoothstep(frac / meExitEnd);
+          const fadeOut = 1 - smoothstep((meExitT - 0.25) / 0.65);
           pose = {
             ...poseA,
-            cx: lerp(poseA.cx, -width * 0.38, socialExitT),
-            cy: poseA.cy - socialExitT * height * 0.04,
-            yaw: lerpAngle(poseA.yaw, 0.25, socialExitT),
+            opacity: poseA.opacity * fadeOut,
           };
-          effectiveMorphT = socialExitT * 0.2;
+          effectiveMorphT = 0;
+        } else if (frac < socialEnterStart) {
+          const midT = smoothstep(
+            (frac - meExitEnd) / (socialEnterStart - meExitEnd)
+          );
+          pose = {
+            ...interpolatePose(poseA, poseB, midT),
+            opacity: 0,
+          };
+          effectiveMorphT = 1;
         } else {
-          planeEnterT = smoothstep((frac - exitEnd) / (1 - exitEnd));
-          const arcLift = Math.sin(planeEnterT * Math.PI) * (height * 0.09);
+          socialEnterT = smoothstep(
+            (frac - socialEnterStart) / (1 - socialEnterStart)
+          );
+          const fadeIn = smoothstep(socialEnterT / 0.65);
           pose = {
             ...poseB,
-            cx: lerp(-width * 0.36, poseB.cx, planeEnterT),
-            cy: lerp(poseA.cy + height * 0.05, poseB.cy, planeEnterT) - arcLift,
-            pitch: poseB.pitch - Math.cos(planeEnterT * Math.PI) * 0.12,
+            opacity: poseB.opacity * fadeIn,
           };
           effectiveMorphT = 1;
         }
+      }
+
+      // Social -> Contact: hand melts down into a sweeping liquid water wave that sways across the whole page
+      // behind the Contact heading on the left, then sweeps back right and condenses into the paper airplane
+      const isSocialToContact = !isReduced && indexA === 3 && indexB === 4;
+      let spineXPoints: number[] | null = null;
+      let spineYPoints: number[] | null = null;
+      let waveSpreadEnv = 0;
+
+      if (isSocialToContact) {
+        if (!cachedContactHeadingEl || !cachedContactHeadingEl.isConnected) {
+          cachedContactHeadingEl = document.querySelector<HTMLElement>(
+            ".contact-content .section-heading"
+          );
+        }
+        const headingRect = cachedContactHeadingEl
+          ? cachedContactHeadingEl.getBoundingClientRect()
+          : null;
+        const isMobileView = width < 720;
+
+        const leftTurnX = headingRect
+          ? Math.max(
+              width * 0.12,
+              Math.min(width * 0.34, headingRect.left + headingRect.width * 0.45)
+            )
+          : width * (isMobileView ? 0.22 : 0.2);
+        const leftTurnY = headingRect
+          ? Math.max(
+              height * 0.22,
+              Math.min(height * 0.5, headingRect.top + headingRect.height * 0.5)
+            )
+          : height * (isMobileView ? 0.3 : 0.38);
+
+        if (isMobileView) {
+          spineXPoints = [
+            poseA.cx,
+            width * 0.78,
+            leftTurnX,
+            width * 0.26,
+            poseB.cx,
+          ];
+          spineYPoints = [
+            poseA.cy,
+            height * 0.6,
+            leftTurnY,
+            height * 0.64,
+            poseB.cy,
+          ];
+        } else {
+          spineXPoints = [
+            poseA.cx,
+            lerp(poseA.cx, width * 0.52, 0.55),
+            leftTurnX,
+            width * 0.56,
+            poseB.cx,
+          ];
+          spineYPoints = [
+            poseA.cy,
+            Math.min(height * 0.8, poseA.cy + height * 0.26),
+            leftTurnY,
+            height * 0.68,
+            poseB.cy,
+          ];
+        }
+
+        waveSpreadEnv = Math.pow(Math.sin(frac * Math.PI), 0.7);
+        pose = {
+          ...pose,
+          opacity: Math.min(0.92, pose.opacity + Math.sin(frac * Math.PI) * 0.08),
+        };
       }
 
       const workPresence = clamp01(1 - Math.abs(clampedStage - 1) * 1.45);
@@ -608,14 +721,22 @@ export default function BackgroundSculpture() {
         clamp01(1 - Math.abs(clampedStage - 3) * 1.35)
       );
       const socialLogoPresence = socialPresence * socialLogoFocus;
-      const repelMask =
-        (1 - smoothstep(workPresence)) * (1 - socialLogoPresence * 0.85);
+      const meSocialActiveMask = isMeToSocial
+        ? frac <= meExitEnd
+          ? 1 - meExitT
+          : frac < socialEnterStart
+            ? 0
+            : socialEnterT
+        : 1;
+      const attractMask =
+        (1 - smoothstep(workPresence)) *
+        (1 - socialLogoPresence * 0.85) *
+        meSocialActiveMask;
       const parallaxMask =
         (1 - smoothstep(workPresence) * 0.8) * (1 - socialLogoPresence * 0.65);
 
-      const effectivePointerStrength = pointerStrength * repelMask;
+      const effectivePointerStrength = pointerStrength * attractMask;
 
-      pose.scale *= 1 - 0.62 * effectiveCompress;
       pose.opacity *= 1 - 0.68 * effectiveCompress;
 
       const airplaneGlide =
@@ -650,79 +771,250 @@ export default function BackgroundSculpture() {
       const cosZ = Math.cos(smoothRoll);
       const sinZ = Math.sin(smoothRoll);
 
+      const isWorkToMe = indexA === 1 && indexB === 2;
+      const startBlend = smoothstep(clamp01(frac / 0.16));
+      const endBlend = smoothstep(clamp01((frac - 0.84) / 0.16));
+      const yawA = lerpAngle(
+        smoothYaw,
+        poseA.yaw + smoothNormX * 0.14 * parallaxMask,
+        startBlend
+      );
+      const pitchA = lerpAngle(
+        smoothPitch,
+        poseA.pitch + smoothNormY * 0.1 * parallaxMask,
+        startBlend
+      );
+      const rollA = lerpAngle(smoothRoll, poseA.roll, startBlend);
+      const cosYA = Math.cos(yawA);
+      const sinYA = Math.sin(yawA);
+      const cosXA = Math.cos(pitchA);
+      const sinXA = Math.sin(pitchA);
+      const cosZA = Math.cos(rollA);
+      const sinZA = Math.sin(rollA);
+
+      const yawB = lerpAngle(
+        poseB.yaw + smoothNormX * 0.14 * parallaxMask,
+        smoothYaw,
+        endBlend
+      );
+      const pitchB = lerpAngle(
+        poseB.pitch + smoothNormY * 0.1 * parallaxMask,
+        smoothPitch,
+        endBlend
+      );
+      const rollB = lerpAngle(poseB.roll, smoothRoll, endBlend);
+      const cosYB = Math.cos(yawB);
+      const sinYB = Math.sin(yawB);
+      const cosXB = Math.cos(pitchB);
+      const sinXB = Math.sin(pitchB);
+      const cosZB = Math.cos(rollB);
+      const sinZB = Math.sin(rollB);
+
+      const workToMeExpandX = smoothstep(clamp01(frac / 0.88));
+      const workToMeUnfoldY = smoothstep(clamp01((frac - 0.04) / 0.92));
+      const workToMeDepthT = smoothstep(frac);
+      const workToMeBloom = !isReduced ? Math.sin(frac * Math.PI) : 0;
+
+      const baseScaleX = isWorkToMe
+        ? lerp(
+            (poseA.scaleX ?? poseA.scale) * (1 - 0.62 * effectiveCompress),
+            poseB.scaleX ?? poseB.scale,
+            workToMeExpandX
+          )
+        : (pose.scaleX ?? pose.scale) * (1 - 0.62 * effectiveCompress);
+      const baseScaleY = isWorkToMe
+        ? lerp(
+            (poseA.scaleY ?? poseA.scale) * (1 - 0.62 * effectiveCompress),
+            poseB.scaleY ?? poseB.scale,
+            workToMeUnfoldY
+          )
+        : (pose.scaleY ?? pose.scale) * (1 - 0.62 * effectiveCompress);
+
       const shapeA = shapes[indexA];
       const shapeB = shapes[indexB];
 
       const cameraDistance = 3.6;
-      const repelRadius = width < 720 ? 110 : 155;
-      const repelRadiusSq = repelRadius * repelRadius;
-      const maxPush = width < 720 ? 30 : 48;
-      const springFollow = isReduced ? 1 : 1 - Math.exp(-dt * 11);
+      const attractRadius = width < 720 ? 115 : 165;
+      const attractRadiusSq = attractRadius * attractRadius;
+      const maxPull = width < 720 ? 13 : 20;
+      const springFollow = isReduced ? 1 : 1 - Math.exp(-dt * 9);
 
-      const isMeToSocial = indexA === 2 && indexB === 3;
-      const meToSocialCurve =
-        !isReduced && isMeToSocial
-          ? Math.pow(Math.sin(frac * Math.PI), 0.9)
-          : 0;
-      const wingMaxX = width * (width < 720 ? 0.52 : 0.48);
+      const offscreenMargin = Math.max(90, width * 0.08);
+      const offscreenSpread = width * 0.35;
 
       for (let i = 0; i < VERTEX_COUNT; i++) {
-        let lx = lerp(shapeA.x[i], shapeB.x[i], effectiveMorphT);
-        let ly = lerp(shapeA.y[i], shapeB.y[i], effectiveMorphT);
-        let lz = lerp(shapeA.z[i], shapeB.z[i], effectiveMorphT);
+        let particleMorphT = effectiveMorphT;
+        let liquidAmt = 0;
+        let liquidCrest = 0;
+        let liquidSpineX = pose.cx;
+        let liquidSpineY = pose.cy;
+        let liquidWaveX = 0;
+        let liquidWaveY = 0;
+        let liquidWeight = 1;
 
-        // Subtle organic floating shimmer on the moh hand particles so it feels alive
-        if (!isReduced && socialPresence > 0.05 && socialLogoFocus < 0.95) {
-          const handWave = socialPresence * (1 - socialLogoFocus);
-          lz += Math.sin(lx * 3.4 + ly * 2.2 + animTime * 1.5) * 0.055 * handWave;
-          lx += Math.sin(ly * 3.1 + animTime * 1.2) * 0.014 * handWave;
-          ly += Math.cos(lx * 2.9 + animTime * 1.1) * 0.014 * handWave;
+        if (isSocialToContact && spineXPoints && spineYPoints) {
+          const raw1 = Math.sin(i * 12.9898) * 43758.5453;
+          const hash1 = raw1 - Math.floor(raw1);
+          const raw2 = Math.sin(i * 78.233 + 1.7) * 24634.6345;
+          const hash2 = raw2 - Math.floor(raw2);
+
+          // Bottom of the hand melts first and flows forward into the sweeping wave
+          const meltBias = clamp01((shapeA.y[i] + 0.95) / 1.9);
+          const leadLag = (meltBias - 0.5) * 0.18 + (hash1 - 0.5) * 0.22;
+          const s = clamp01(frac + leadLag * waveSpreadEnv);
+
+          liquidAmt = Math.pow(Math.sin(s * Math.PI), 0.72);
+          particleMorphT = smoothstep((s - 0.24) / 0.54);
+
+          liquidSpineX = sampleSpline(spineXPoints, s);
+          liquidSpineY = sampleSpline(spineYPoints, s);
+
+          const ribbonBand = (hash2 - 0.5) * 2;
+          const streamPhase = s * 7.4 - animTime * 1.9 + ribbonBand * 2.1;
+          const ripplePhase = s * 15.5 + hash1 * 6.283 - animTime * 2.8;
+          const meltSagY =
+            Math.sin(clamp01(s / 0.44) * Math.PI) *
+            (height * 0.16) *
+            (0.35 + meltBias * 0.95);
+
+          liquidCrest = Math.sin(streamPhase);
+          liquidWaveX =
+            (Math.cos(streamPhase * 0.85 + 0.6) * (width * 0.15) +
+              Math.sin(ripplePhase * 0.7) * (width * 0.07) +
+              ribbonBand * Math.sin(s * Math.PI * 2) * (width * 0.12)) *
+            liquidAmt;
+          liquidWaveY =
+            (liquidCrest * (height * 0.18) +
+              Math.cos(ripplePhase) * (height * 0.07) +
+              ribbonBand * (height * 0.21) +
+              meltSagY) *
+            liquidAmt;
+          liquidWeight = 0.78 + 0.58 * hash2;
         }
 
-        if (expandBurst > 0.01 && workPresence > 0.05) {
-          const burstAmt = expandBurst * workPresence * 0.28;
-          const phase = i * 0.37 + animTime * 4;
-          lx += Math.cos(phase) * burstAmt;
-          ly += Math.sin(phase * 1.3) * burstAmt;
-          lz += Math.sin(phase * 0.7) * burstAmt;
+        let rx: number;
+        let ry: number;
+        let rz: number;
+
+        if (isWorkToMe) {
+          const ax = shapeA.x[i];
+          const ay = shapeA.y[i];
+          const az = shapeA.z[i];
+          const ax1 = ax * cosYA + az * sinYA;
+          const az1 = -ax * sinYA + az * cosYA;
+          const ay2 = ay * cosXA - az1 * sinXA;
+          const az2 = ay * sinXA + az1 * cosXA;
+          const rxA = ax1 * cosZA - ay2 * sinZA;
+          const ryA = ax1 * sinZA + ay2 * cosZA;
+
+          const bx = shapeB.x[i];
+          const by = shapeB.y[i];
+          const bz = shapeB.z[i];
+          const bx1 = bx * cosYB + bz * sinYB;
+          const bz1 = -bx * sinYB + bz * cosYB;
+          const by2 = by * cosXB - bz1 * sinXB;
+          const bz2 = by * sinXB + bz1 * cosXB;
+          const rxB = bx1 * cosZB - by2 * sinZB;
+          const ryB = bx1 * sinZB + by2 * cosZB;
+
+          const swirlPhase = i * 0.23 + animTime * 0.9;
+          rx =
+            lerp(rxA, rxB, workToMeExpandX) +
+            (rxA * 0.14 + Math.sin(az2 * 2.4 + swirlPhase) * 0.06) *
+              workToMeBloom;
+          ry =
+            lerp(ryA, ryB, workToMeUnfoldY) +
+            Math.cos(ax * 2.2 + swirlPhase) * 0.08 * workToMeBloom;
+          rz = lerp(az2, bz2, workToMeDepthT);
+        } else {
+          let lx = lerp(shapeA.x[i], shapeB.x[i], particleMorphT);
+          let ly = lerp(shapeA.y[i], shapeB.y[i], particleMorphT);
+          let lz = lerp(shapeA.z[i], shapeB.z[i], particleMorphT);
+
+          // Subtle organic floating shimmer on the moh hand particles so it feels alive
+          if (!isReduced && socialPresence > 0.05 && socialLogoFocus < 0.95) {
+            const handWave = socialPresence * (1 - socialLogoFocus);
+            lz += Math.sin(lx * 3.4 + ly * 2.2 + animTime * 1.5) * 0.055 * handWave;
+            lx += Math.sin(ly * 3.1 + animTime * 1.2) * 0.014 * handWave;
+            ly += Math.cos(lx * 2.9 + animTime * 1.1) * 0.014 * handWave;
+          }
+
+          if (expandBurst > 0.01 && workPresence > 0.05) {
+            const burstAmt = expandBurst * workPresence * 0.28;
+            const phase = i * 0.37 + animTime * 4;
+            lx += Math.cos(phase) * burstAmt;
+            ly += Math.sin(phase * 1.3) * burstAmt;
+            lz += Math.sin(phase * 0.7) * burstAmt;
+          }
+
+          const x1 = lx * cosY + lz * sinY;
+          const z1 = -lx * sinY + lz * cosY;
+
+          const y2 = ly * cosX - z1 * sinX;
+          const z2 = ly * sinX + z1 * cosX;
+
+          rx = x1 * cosZ - y2 * sinZ;
+          ry = x1 * sinZ + y2 * cosZ;
+          rz = z2;
         }
-
-        const x1 = lx * cosY + lz * sinY;
-        const z1 = -lx * sinY + lz * cosY;
-
-        const y2 = ly * cosX - z1 * sinX;
-        const z2 = ly * sinX + z1 * cosX;
-
-        const rx = x1 * cosZ - y2 * sinZ;
-        const ry = x1 * sinZ + y2 * cosZ;
-        const rz = z2;
 
         const perspective = cameraDistance / Math.max(0.85, cameraDistance - rz);
-        let baseSx = pose.cx + rx * pose.scale * perspective;
-        let baseSy = pose.cy + ry * pose.scale * perspective;
+        const shapeScaleX = isSocialToContact
+          ? baseScaleX * (1 - 0.68 * liquidAmt)
+          : baseScaleX;
+        const shapeScaleY = isSocialToContact
+          ? baseScaleY * (1 - 0.68 * liquidAmt)
+          : baseScaleY;
+        let baseSx =
+          (isSocialToContact ? liquidSpineX : pose.cx) +
+          rx * shapeScaleX * perspective +
+          liquidWaveX;
+        let baseSy =
+          (isSocialToContact ? liquidSpineY : pose.cy) +
+          ry * shapeScaleY * perspective +
+          liquidWaveY;
 
-        // Wind-streak lag as hand particles sweep completely off the left side
-        if (!isReduced && socialExitT > 0.002) {
+        // Me -> Social: tube scatters completely off-screen left & right out of sight, then sweeps inward into the hand
+        if (isMeToSocial) {
           const hash = Math.sin(i * 12.9898) * 43758.5453;
           const rand = hash - Math.floor(hash);
-          baseSx -= rand * (width * 0.22) * socialExitT;
-          baseSy += Math.sin(i * 0.48 + animTime * 2.1) * 20 * socialExitT;
-        }
+          const verticalDrift =
+            Math.sin(i * 0.43 + animTime * 1.6) * (height * 0.14);
 
-        // Me -> Social: tube scatters outward to left & right screen ends, then sweeps inward from both ends into the hand
-        if (meToSocialCurve > 0.002) {
-          const targetX = shapeB.x[i];
-          const side =
-            Math.abs(targetX) > 0.03 ? (targetX >= 0 ? 1 : -1) : i % 2 === 0 ? 1 : -1;
-          const hash = Math.sin(i * 12.9898) * 43758.5453;
-          const rand = hash - Math.floor(hash);
-          const spread = 0.52 + rand * 0.64;
+          let side: number;
+          if (frac <= meExitEnd) {
+            side = baseSx >= poseA.cx ? 1 : -1;
+          } else if (frac < socialEnterStart) {
+            side = i % 2 === 0 ? 1 : -1;
+          } else {
+            const targetX = shapeB.x[i];
+            side =
+              Math.abs(targetX) > 0.03
+                ? targetX >= 0
+                  ? 1
+                  : -1
+                : i % 2 === 0
+                  ? 1
+                  : -1;
+          }
 
-          baseSx += side * wingMaxX * spread * meToSocialCurve;
-          baseSy +=
-            Math.sin(i * 0.43 + animTime * 1.6) *
-            (height * 0.11) *
-            meToSocialCurve;
+          const offscreenX =
+            side < 0
+              ? -offscreenMargin - rand * offscreenSpread
+              : width + offscreenMargin + rand * offscreenSpread;
+
+          if (frac <= meExitEnd) {
+            const exitTravel = Math.pow(meExitT, 0.72);
+            baseSx = lerp(baseSx, offscreenX, exitTravel);
+            baseSy +=
+              ((baseSy - poseA.cy) * (0.45 + rand * 0.95) + verticalDrift) *
+              exitTravel;
+          } else if (frac < socialEnterStart) {
+            baseSx = offscreenX;
+          } else {
+            baseSx = lerp(offscreenX, baseSx, socialEnterT);
+            baseSy += verticalDrift * (1 - socialEnterT);
+          }
         }
 
         let targetOffX = 0;
@@ -730,31 +1022,46 @@ export default function BackgroundSculpture() {
         let localBoost = 0;
 
         if (effectivePointerStrength > 0.01) {
-          const dx = baseSx - smoothCursorX;
-          const dy = baseSy - smoothCursorY;
-          const distSq = dx * dx + dy * dy;
+          const toCursorX = smoothCursorX - baseSx;
+          const toCursorY = smoothCursorY - baseSy;
+          const distSq = toCursorX * toCursorX + toCursorY * toCursorY;
 
-          if (distSq < repelRadiusSq && distSq > 0.01) {
+          if (distSq < attractRadiusSq && distSq > 0.01) {
             const dist = Math.sqrt(distSq);
-            const falloff = 1 - dist / repelRadius;
-            const push = falloff * falloff * maxPush * effectivePointerStrength;
+            const falloff = 1 - dist / attractRadius;
+            const rawHash = Math.sin(i * 12.9898) * 43758.5453;
+            const particleRand = rawHash - Math.floor(rawHash);
+            const particleResp = 0.68 + 0.52 * particleRand;
+
+            // Cap pull below ~40% of distance so particles gently drift toward the cursor without collapsing or overshooting
+            const pull =
+              Math.min(maxPull, dist * 0.34) *
+              falloff *
+              falloff *
+              particleResp *
+              effectivePointerStrength;
             const invDist = 1 / dist;
 
-            const nx = dx * invDist;
-            const ny = dy * invDist;
-            targetOffX = (nx - ny * 0.22) * push;
-            targetOffY = (ny + nx * 0.22) * push;
-            localBoost = falloff;
+            targetOffX = toCursorX * invDist * pull;
+            targetOffY = toCursorY * invDist * pull;
+            localBoost = falloff * Math.min(1, dist / 28) * 0.65;
           }
         }
 
-        repelX[i] += (targetOffX - repelX[i]) * springFollow;
-        repelY[i] += (targetOffY - repelY[i]) * springFollow;
+        attractX[i] += (targetOffX - attractX[i]) * springFollow;
+        attractY[i] += (targetOffY - attractY[i]) * springFollow;
 
-        projX[i] = baseSx + repelX[i];
-        projY[i] = baseSy + repelY[i];
-        projDepth[i] = clamp01((rz + 1.15) / 2.3);
-        projWeight[i] = lerp(shapeA.weight[i], shapeB.weight[i], effectiveMorphT);
+        projX[i] = baseSx + attractX[i];
+        projY[i] = baseSy + attractY[i];
+        projDepth[i] = clamp01(
+          (rz + 1.15) / 2.3 + liquidCrest * 0.38 * liquidAmt
+        );
+        const baseWeight = lerp(
+          shapeA.weight[i],
+          shapeB.weight[i],
+          particleMorphT
+        );
+        projWeight[i] = lerp(baseWeight, liquidWeight, liquidAmt);
         projBoost[i] = localBoost;
       }
 
@@ -763,20 +1070,21 @@ export default function BackgroundSculpture() {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      const useU = effectiveMorphT < 0.5 ? shapeA.connectU : shapeB.connectU;
-      const useV = effectiveMorphT < 0.5 ? shapeA.connectV : shapeB.connectV;
+      const useU =
+        (isSocialToContact ? frac : effectiveMorphT) < 0.5
+          ? shapeA.connectU
+          : shapeB.connectU;
+      const useV =
+        (isSocialToContact ? frac : effectiveMorphT) < 0.5
+          ? shapeA.connectV
+          : shapeB.connectV;
 
-      // Show subtle fold lines on Me loop and Contact paper airplane; dissolve cleanly during scatter/exit
+      // Show crisp fold lines only on the Contact paper airplane
       const planeLineReveal = isSocialToContact
-        ? frac <= exitEnd
-          ? 0
-          : smoothstep((frac - exitEnd) / 0.25)
+        ? smoothstep((frac - 0.76) / 0.22)
         : 1;
       const isMeOrContact =
-        smoothstep(clamp01((clampedStage - 1.35) / 0.55)) *
-        (1 - smoothstep(clamp01(1 - Math.abs(clampedStage - 3) * 1.25))) *
-        Math.max(0, 1 - meToSocialCurve * 2.5) *
-        planeLineReveal;
+        smoothstep(clamp01((clampedStage - 3.74) / 0.22)) * planeLineReveal;
 
       if (isMeOrContact > 0.01) {
         ctx.lineWidth = 0.6;
@@ -815,7 +1123,9 @@ export default function BackgroundSculpture() {
       }
 
       // Render iridescent particle dots (sparsed cleanly in Social so logos stay crisp & airy)
-      const extraDotFactor = 1 - socialPresence;
+      const extraDotFactor = isSocialToContact
+        ? Math.max(1 - socialPresence, smoothstep(frac / 0.32))
+        : 1 - socialPresence;
       const dotSizeBoost = 1 + socialPresence * 0.16;
 
       for (let b = 0; b < DOT_BANDS.length; b++) {
@@ -863,10 +1173,10 @@ export default function BackgroundSculpture() {
         }
       }
 
-      // Stream of little particles trailing behind the paper plane as it flies in from the left and hovers in Contact
+      // Stream of little particles trailing behind the paper plane as it condenses from liquid and hovers in Contact
       const planeStreamStrength =
-        clampedStage >= 3 + exitEnd
-          ? smoothstep((clampedStage - (3 + exitEnd)) / 0.16)
+        clampedStage >= 3.74
+          ? smoothstep((clampedStage - 3.74) / 0.2)
           : 0;
 
       if (!isReduced && planeStreamStrength > 0.01) {
@@ -881,10 +1191,9 @@ export default function BackgroundSculpture() {
           { x: projX[tailRightIdx], y: projY[tailRightIdx] },
         ];
 
-        const flightBoost =
-          planeEnterT > 0 && planeEnterT < 1
-            ? Math.sin(planeEnterT * Math.PI)
-            : 0;
+        const flightBoost = isSocialToContact
+          ? Math.sin(clamp01((frac - 0.68) / 0.32) * Math.PI)
+          : 0;
         const baseLen = width < 720 ? 130 : 210;
         const streamLen = baseLen + flightBoost * (width < 720 ? 150 : 260);
         const streamCount = 110;
