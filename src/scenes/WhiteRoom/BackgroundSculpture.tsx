@@ -572,6 +572,45 @@ export default function BackgroundSculpture() {
       let pose = interpolatePose(poseA, poseB, frac);
       let effectiveMorphT = morphT;
 
+      // Me -> Social: Me loop breaks apart and scatters off-screen left & right out of sight (0..0.44),
+      // stays completely out of sight across the midpoint (0.44..0.56), then sweeps in from off-screen into Social (0.56..1.0)
+      const isMeToSocial = !isReduced && indexA === 2 && indexB === 3;
+      const meExitEnd = 0.44;
+      const socialEnterStart = 0.56;
+      let meExitT = 0;
+      let socialEnterT = 0;
+
+      if (isMeToSocial) {
+        if (frac <= meExitEnd) {
+          meExitT = smoothstep(frac / meExitEnd);
+          const fadeOut = 1 - smoothstep((meExitT - 0.25) / 0.65);
+          pose = {
+            ...poseA,
+            opacity: poseA.opacity * fadeOut,
+          };
+          effectiveMorphT = 0;
+        } else if (frac < socialEnterStart) {
+          const midT = smoothstep(
+            (frac - meExitEnd) / (socialEnterStart - meExitEnd)
+          );
+          pose = {
+            ...interpolatePose(poseA, poseB, midT),
+            opacity: 0,
+          };
+          effectiveMorphT = 1;
+        } else {
+          socialEnterT = smoothstep(
+            (frac - socialEnterStart) / (1 - socialEnterStart)
+          );
+          const fadeIn = smoothstep(socialEnterT / 0.65);
+          pose = {
+            ...poseB,
+            opacity: poseB.opacity * fadeIn,
+          };
+          effectiveMorphT = 1;
+        }
+      }
+
       // Social -> Contact: particles sweep off left between Social and Contact (0..0.52),
       // then paper plane flies in from the left when halfway into Contact (0.52..1.0)
       const isSocialToContact = indexA === 3 && indexB === 4;
@@ -608,8 +647,17 @@ export default function BackgroundSculpture() {
         clamp01(1 - Math.abs(clampedStage - 3) * 1.35)
       );
       const socialLogoPresence = socialPresence * socialLogoFocus;
+      const meSocialActiveMask = isMeToSocial
+        ? frac <= meExitEnd
+          ? 1 - meExitT
+          : frac < socialEnterStart
+            ? 0
+            : socialEnterT
+        : 1;
       const repelMask =
-        (1 - smoothstep(workPresence)) * (1 - socialLogoPresence * 0.85);
+        (1 - smoothstep(workPresence)) *
+        (1 - socialLogoPresence * 0.85) *
+        meSocialActiveMask;
       const parallaxMask =
         (1 - smoothstep(workPresence) * 0.8) * (1 - socialLogoPresence * 0.65);
 
@@ -659,12 +707,8 @@ export default function BackgroundSculpture() {
       const maxPush = width < 720 ? 30 : 48;
       const springFollow = isReduced ? 1 : 1 - Math.exp(-dt * 11);
 
-      const isMeToSocial = indexA === 2 && indexB === 3;
-      const meToSocialCurve =
-        !isReduced && isMeToSocial
-          ? Math.pow(Math.sin(frac * Math.PI), 0.9)
-          : 0;
-      const wingMaxX = width * (width < 720 ? 0.52 : 0.48);
+      const offscreenMargin = Math.max(90, width * 0.08);
+      const offscreenSpread = width * 0.35;
 
       for (let i = 0; i < VERTEX_COUNT; i++) {
         let lx = lerp(shapeA.x[i], shapeB.x[i], effectiveMorphT);
@@ -709,20 +753,47 @@ export default function BackgroundSculpture() {
           baseSy += Math.sin(i * 0.48 + animTime * 2.1) * 20 * socialExitT;
         }
 
-        // Me -> Social: tube scatters outward to left & right screen ends, then sweeps inward from both ends into the hand
-        if (meToSocialCurve > 0.002) {
-          const targetX = shapeB.x[i];
-          const side =
-            Math.abs(targetX) > 0.03 ? (targetX >= 0 ? 1 : -1) : i % 2 === 0 ? 1 : -1;
+        // Me -> Social: tube scatters completely off-screen left & right out of sight, then sweeps inward into the hand
+        if (isMeToSocial) {
           const hash = Math.sin(i * 12.9898) * 43758.5453;
           const rand = hash - Math.floor(hash);
-          const spread = 0.52 + rand * 0.64;
+          const verticalDrift =
+            Math.sin(i * 0.43 + animTime * 1.6) * (height * 0.14);
 
-          baseSx += side * wingMaxX * spread * meToSocialCurve;
-          baseSy +=
-            Math.sin(i * 0.43 + animTime * 1.6) *
-            (height * 0.11) *
-            meToSocialCurve;
+          let side: number;
+          if (frac <= meExitEnd) {
+            side = baseSx >= poseA.cx ? 1 : -1;
+          } else if (frac < socialEnterStart) {
+            side = i % 2 === 0 ? 1 : -1;
+          } else {
+            const targetX = shapeB.x[i];
+            side =
+              Math.abs(targetX) > 0.03
+                ? targetX >= 0
+                  ? 1
+                  : -1
+                : i % 2 === 0
+                  ? 1
+                  : -1;
+          }
+
+          const offscreenX =
+            side < 0
+              ? -offscreenMargin - rand * offscreenSpread
+              : width + offscreenMargin + rand * offscreenSpread;
+
+          if (frac <= meExitEnd) {
+            const exitTravel = Math.pow(meExitT, 0.72);
+            baseSx = lerp(baseSx, offscreenX, exitTravel);
+            baseSy +=
+              ((baseSy - poseA.cy) * (0.45 + rand * 0.95) + verticalDrift) *
+              exitTravel;
+          } else if (frac < socialEnterStart) {
+            baseSx = offscreenX;
+          } else {
+            baseSx = lerp(offscreenX, baseSx, socialEnterT);
+            baseSy += verticalDrift * (1 - socialEnterT);
+          }
         }
 
         let targetOffX = 0;
@@ -772,10 +843,15 @@ export default function BackgroundSculpture() {
           ? 0
           : smoothstep((frac - exitEnd) / 0.25)
         : 1;
+      const meSocialLineMask = isMeToSocial
+        ? frac <= meExitEnd
+          ? Math.max(0, 1 - meExitT * 3.0)
+          : 0
+        : 1;
       const isMeOrContact =
         smoothstep(clamp01((clampedStage - 1.35) / 0.55)) *
         (1 - smoothstep(clamp01(1 - Math.abs(clampedStage - 3) * 1.25))) *
-        Math.max(0, 1 - meToSocialCurve * 2.5) *
+        meSocialLineMask *
         planeLineReveal;
 
       if (isMeOrContact > 0.01) {
