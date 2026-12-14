@@ -172,46 +172,95 @@ export function createBlobGeometry(config: RandomBlobConfig): ShapeGeometry {
 }
 
 /**
- * Generates a continuous 3D sculpted Möbius / Torus energy loop for the "Me" section,
- * symbolizing continuous craft, focus, and iteration.
+ * Generates an organic, scattered 3D water-wave particle field for the "Me" section
+ * using Gerstner-like orbital swells, crest spray dispersion, and deterministic per-particle
+ * jitter so particles flow naturally like real water instead of sitting on straight grid lines.
  */
-export function updateMeLoopGeometry(
+export function updateMeWaveGeometry(
   target: ShapeGeometry,
-  time: number
+  time: number,
+  alignYaw = 0
 ): void {
-  const majorR = 0.78;
-  const minorR = 0.28;
-
   for (let r = 0; r < GRID_V; r++) {
-    const v = (r / (GRID_V - 1)) * Math.PI * 2;
+    // r = 0 is bottom (+y) and r = GRID_V - 1 is top (-y) on the WORK blob, so keep v = +1 (front/bottom) -> -1 (back/top)
+    const v = 1 - (r / (GRID_V - 1)) * 2;
+
     for (let c = 0; c < GRID_U; c++) {
       const idx = r * GRID_U + c;
-      const u = (c / GRID_U) * Math.PI * 2;
+      const theta = (c / GRID_U) * Math.PI * 2;
+      const thetaRel = theta - alignYaw;
 
-      // Gentle trefoil-like organic breathing along the torus ring
-      const wave = 1 + 0.14 * Math.sin(3 * u + time * 0.6) + 0.07 * Math.cos(2 * v - time * 0.5);
-      const tubeR = minorR * wave;
-      const ringR = majorR + tubeR * Math.cos(v + u * 0.5);
+      // Seamless triangle-wave unwrapping in [-1, 1] preserves left/right alignment with zero seam pop
+      const u = (2 / Math.PI) * Math.asin(clamp(Math.cos(thetaRel), -1, 1));
+      const frontBack = Math.sin(thetaRel);
 
-      const x = ringR * Math.cos(u);
-      const z = ringR * Math.sin(u);
+      // Deterministic per-particle hashes break up all straight row/column lattice lines
+      const rawA = Math.sin(idx * 12.9898 + 0.5) * 43758.5453;
+      const hashA = rawA - Math.floor(rawA);
+      const rawB = Math.sin(idx * 78.233 + 1.9) * 24634.6345;
+      const hashB = rawB - Math.floor(rawB);
+      const rawC = Math.sin(idx * 37.719 + 4.3) * 19283.4712;
+      const hashC = rawC - Math.floor(rawC);
+
+      const uEff = u + (hashA - 0.5) * 0.26;
+      const vEff = v + (hashB - 0.5) * 0.28;
+
+      // Overlapping Gerstner-style ocean wave trains (peaked crests, broad troughs, horizontal surge)
+      const phase1 = uEff * 3.15 + vEff * 1.45 - time * 0.72;
+      const phase2 = uEff * 5.05 - vEff * 2.55 - time * 0.54 + 1.3;
+      const phase3 = uEff * 2.15 + vEff * 3.75 - time * 0.42 + 2.7;
+
+      const surgeX =
+        -Math.sin(phase1) * 0.14 -
+        Math.sin(phase2) * 0.07 +
+        Math.cos(phase3) * 0.05;
+
+      const waveElevation =
+        Math.cos(phase1) * 0.24 +
+        Math.cos(phase2) * 0.12 +
+        Math.cos(phase3) * 0.11;
+
+      // Subtle foam/spray scatter lifted around wave crests for natural water texture
+      const crestMask = clamp((waveElevation + 0.1) / 0.45, 0, 1);
+      const sprayX = (hashC - 0.5) * (0.14 + crestMask * 0.18);
+      const sprayY =
+        (hashA - 0.5) * (0.12 + crestMask * 0.2) -
+        crestMask * hashC * 0.14;
+      const sprayZ = (hashB - 0.5) * (0.18 + crestMask * 0.16);
+
+      const swirlX = Math.sin(vEff * 2.8 + time * 0.45 + hashC * 3.1) * 0.06;
+      const sheetLift = (1 - frontBack) * 0.1;
+
+      const x = uEff * 1.02 + surgeX + swirlX + sprayX + frontBack * 0.06;
       const y =
-        tubeR * Math.sin(v + u * 0.5) +
-        0.16 * Math.sin(2 * u + time * 0.45);
+        vEff * 0.44 -
+        waveElevation * 0.85 +
+        uEff * 0.08 +
+        sprayY -
+        sheetLift;
+      const z =
+        vEff * 0.5 +
+        waveElevation * 0.36 +
+        frontBack * 0.26 +
+        sprayZ;
 
       target.x[idx] = x;
       target.y[idx] = y;
       target.z[idx] = z;
-      target.weight[idx] = 0.85 + 0.3 * Math.cos(v + u * 0.5);
-      target.connectU[idx] = 1;
-      target.connectV[idx] = r < GRID_V - 1 ? 1 : 0;
+      target.weight[idx] = clamp(
+        0.64 + hashC * 0.48 + crestMask * 0.3,
+        0.58,
+        1.42
+      );
+      target.connectU[idx] = 0;
+      target.connectV[idx] = 0;
     }
   }
 }
 
-export function createMeLoopGeometry(): ShapeGeometry {
+export function createMeWaveGeometry(alignYaw = 0): ShapeGeometry {
   const geom = allocateGeometry();
-  updateMeLoopGeometry(geom, 0);
+  updateMeWaveGeometry(geom, 0, alignYaw);
   return geom;
 }
 
