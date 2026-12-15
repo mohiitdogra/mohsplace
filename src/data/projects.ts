@@ -48,11 +48,11 @@ export const projects: PortfolioProject[] = [
     domain: "gooffdrop.vercel.app",
     image: "./previews/offdrop.png",
     description:
-      "An ephemeral, consent-gated file drop app for sending bundles directly to @handles or between devices, where recipients review and approve or purge before any byte unlocks.",
+      "An ephemeral, consent-gated file sharing app where files land in a sealed bundle inside the recipient's review box and unlock only after explicit acceptance.",
     tags: ["React", "Tailwind CSS", "Consent Gate", "Vercel"],
     preview: {
-      headline: "Intentional file handoffs, gated by consent.",
-      subline: "Ephemeral file drops · @handle transfers",
+      headline: "Ephemeral, consent-gated file drops.",
+      subline: "Sealed bundles · Consent Gate review",
       variant: "minimal",
     },
   },
